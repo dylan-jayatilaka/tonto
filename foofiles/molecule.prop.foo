@@ -418,28 +418,35 @@ contains
 
    set_crystal_U_high
    ! Give the crystal the stiff-mode ADPs of its TLS body, the fixed part of
-   ! a TLS refinement, and with .crystal.xray_data.refine_soft_modes the
-   ! soft modes it is to refine. For a cluster made by create_cluster they come from
-   ! the molecule it was made from (.saved), the central molecule, which is
-   ! the TLS body. Without stiff-mode ADPs U_high is zero, and says so.
+   ! a TLS refinement, and the soft coordinates it is to refine: with
+   ! .crystal.xray_data.refine_soft_modes the soft modes, and with
+   ! .crystal.xray_data.refine_torsions the torsions, after them. For a
+   ! cluster made by create_cluster they come from the molecule it was made
+   ! from (.saved), the central molecule, which is the TLS body. Without
+   ! stiff-mode ADPs U_high is zero, and says so.
       self :: INOUT
    ENSURE(.crystal.allocated,"no crystal")
 
-      V :: MAT{REAL}@
+      V,Vt,Vall :: MAT{REAL}@
       a0,freq :: VEC{REAL}@
-      n_s :: INT
+      lab,lab_all :: VEC{STR}@
+      n_s,n_t :: INT
       T :: REAL
-      refine :: BIN
+      refine,torsions,cluster :: BIN
 
-      refine = .crystal.xray_data.refine_soft_modes
+      refine   = .crystal.xray_data.refine_soft_modes
+      torsions = .crystal.xray_data.refine_torsions
+      cluster  = .crystal.n_TLS_atoms/=.atom.dim
       n_s = 0
+      n_t = 0
+      T = .internal_ADP_temperature
 
+      ! The stiff modes, and the soft modes
       if (.stiff_mode_ADPs.allocated) then
          DIE_IF(.stiff_mode_ADPs.dim3/=.crystal.n_TLS_atoms,"stiff_mode_ADPs and the TLS body differ in number of atoms")
          .crystal.set_fragment_U_high(.stiff_mode_ADPs)
          .crystal.set_fragment_U_high_pair(.stiff_mode_pair_ADPs)
          if (refine) .make_soft_modes(n_s,V,a0,freq)
-         T = .internal_ADP_temperature
       else if (.saved.allocated) then
          DIE_IF(.saved.stiff_mode_ADPs.deallocated,"TLS on a cluster needs make_internal_adps before create_cluster")
          DIE_IF(.saved.stiff_mode_ADPs.dim3/=.crystal.n_TLS_atoms,"stiff_mode_ADPs and the TLS body differ in number of atoms")
@@ -454,10 +461,106 @@ contains
          DIE_IF(refine,"refine_soft_modes= needs make_internal_adps")
       end
 
-      if (n_s>0) .crystal.set_soft_modes(V,a0,freq,T)
-      if (refine) then
-         freq.destroy; a0.destroy; V.destroy
+      ! The torsions
+      if (torsions) then
+         if (cluster) then
+            DIE_IF(.saved.deallocated,"torsions on a cluster need the molecule it was made from")
+            .saved.make_torsion_modes(n_t,Vt,lab,.crystal.xray_data.torsion_bonds)
+         else
+            .make_torsion_modes(n_t,Vt,lab,.crystal.xray_data.torsion_bonds)
+         end
       end
+
+      ! Soft modes first, then torsions: a torsion has no harmonic amplitude
+      ! (a0 negative, so no restraint) and no frequency (zero)
+      if (n_s+n_t==0) return
+      Vall.create(3*.crystal.n_TLS_atoms,n_s+n_t)
+      lab_all.create(n_s+n_t)
+      lab_all = " "
+      if (n_s>0) Vall(:,1:n_s) = V
+      if (n_t>0) then
+         Vall(:,n_s+1:) = Vt
+         lab_all(n_s+1:) = lab
+      end
+      a0.append(spread(-ONE,1,n_t))
+      freq.append(spread(ZERO,1,n_t))
+      .crystal.set_soft_modes(Vall,a0,freq,T,lab_all)
+
+      lab_all.destroy; Vall.destroy
+      lab.destroy; Vt.destroy
+      freq.destroy; a0.destroy; V.destroy
+
+   end
+
+   make_torsion_modes(n,V,label,names) :: leaky
+   ! Make the torsions a TLS model refines: about each bond named by the
+   ! pairs of atom labels "names", or, if "names" is absent or not
+   ! allocated, about each bond VEC{ATOM}:make_torsion_bonds finds; the
+   ! second atom of a named pair is on the side that turns. "n" is
+   ! how many; "V" the displacement of each atom per unit coordinate,
+   ! (3 x n_atoms, n), from VEC{ATOM}:make_torsion_mode; "label" each bond,
+   ! "A-B", B on the side that turns. The torsions are printed.
+      self :: IN
+      n :: INT, OUT
+      V :: MAT{REAL}@, OUT
+      label :: VEC{STR}@, OUT
+      names :: VEC{STR}@, IN, optional
+
+      bond :: MAT{INT}@
+      nbr :: VEC{EVEC{INT}}@
+      side :: VEC{INT}@
+      named :: BIN
+      a,b,k,i :: INT
+
+      named = present(names)
+      if (named) named = names.allocated
+
+      ! The bonds
+      if (named) then
+         .atom.make_neighbour_lists(nbr)
+         bond.create(2,names.dim/2)
+         do k = 1,bond.dim2
+            a = 0; b = 0
+            do i = 1,.atom.dim
+               if (.atom(i).label==names(2*k-1)) a = i
+               if (.atom(i).label==names(2*k))   b = i
+            end
+            DIE_IF(a==0,"torsion_bonds=: no atom labelled "//trim(names(2*k-1)))
+            DIE_IF(b==0,"torsion_bonds=: no atom labelled "//trim(names(2*k)))
+            DIE_IF(NOT any(nbr(a).element==b),"torsion_bonds=: "//trim(names(2*k-1))//" and "//trim(names(2*k))//" are not bonded")
+            .atom.make_torsion_side(a,b,nbr,side)
+            DIE_IF(any(side==a),"torsion_bonds=: the bond "//trim(names(2*k-1))//"-"//trim(names(2*k))//" is in a ring")
+            bond(:,k) = [a,b]
+            side.destroy
+         end
+         nbr.destroy
+      else
+         .atom.make_torsion_bonds(bond)
+      end
+
+      ! Their displacements
+      n = bond.dim2
+      V.create(3*.atom.dim,n)
+      label.create(n)
+      do k = 1,n
+         a = bond(1,k)
+         b = bond(2,k)
+         .atom.make_torsion_mode(a,b,V(:,k))
+         label(k) = trim(.atom(a).label)//"-"//trim(.atom(b).label)
+      end
+
+      ! Say which
+      stdout.flush
+      stdout.show("No. of torsions refined   =",n)
+      if (n>0) then
+         stdout.text("Each turns the atoms on the side of the second atom:")
+         do k = 1,n
+            stdout.text("   "//trim(label(k)))
+         end
+      end
+      stdout.flush
+
+      bond.destroy
 
    end
 

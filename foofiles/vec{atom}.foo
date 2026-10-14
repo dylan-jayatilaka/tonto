@@ -4175,6 +4175,161 @@ contains
 
    end
 
+   make_torsion_bonds(bond) :: leaky, PURE
+   ! Make "bond", the bonds a torsion may turn about, (2,n): each a single
+   ! bond between two atoms heavier than hydrogen, in no ring, with more
+   ! than one atom on each side. "bond(2,k)" is on the side with fewer
+   ! atoms, which make_torsion_mode turns. Bond orders are from
+   ! bond_distinguisher, so an amide or conjugated bond is left out.
+      self :: IN
+      bond :: MAT{INT}@, OUT
+
+      nbr :: VEC{EVEC{INT}}@
+      list :: MAT{INT}@
+      side :: VEC{INT}@
+      n,a,b :: INT
+
+      .make_neighbour_lists(nbr)
+
+      ! Test every bond between heavy atoms
+      list.create(2,.dim*(.dim-1)/2)
+      n = 0
+      do a = 1,.dim
+      do b = a+1,.dim
+         if (self(a).atomic_number<=1 OR self(b).atomic_number<=1) cycle
+         if (NOT any(nbr(a).element==b)) cycle
+         if (nbr(a).element.dim<2 OR nbr(b).element.dim<2) cycle
+         if (.bond_distinguisher(a,b)/=10) cycle
+         .make_torsion_side(a,b,nbr,side)
+         if (any(side==a)) then
+            side.destroy
+            cycle
+         end
+         n = n + 1
+         if (2*side.dim<=.dim) then; list(:,n) = [a,b]
+         else;                       list(:,n) = [b,a]
+         end
+         side.destroy
+      end
+      end
+
+      bond.create(2,n)
+      bond = list(:,1:n)
+
+      list.destroy
+      nbr.destroy
+
+   end
+
+   make_neighbour_lists(nbr) :: leaky, PURE
+   ! Make "nbr", for each atom the list of atoms bonded to it.
+      self :: IN
+      nbr :: VEC{EVEC{INT}}@, OUT
+
+      a :: INT
+
+      nbr.create(.dim)
+      do a = 1,.dim
+         nbr(a).element = .neighbours_of(a)
+         if (nbr(a).element.deallocated) nbr(a).element.create(0)
+      end
+
+   end
+
+   make_torsion_side(a,b,nbr,side) :: leaky, PURE
+   ! Make "side", the atoms reached from atom "b" without crossing its bond
+   ! to atom "a", "b" included, using the neighbour lists "nbr". If the
+   ! bond is in a ring, "side" contains "a".
+      self :: IN
+      a,b :: INT, IN
+      nbr :: VEC{EVEC{INT}}, IN
+      side :: VEC{INT}@, OUT
+
+      seen :: VEC{BIN}@
+      queue :: VEC{INT}@
+      x,y,k,i,n :: INT
+
+      seen.create(.dim)
+      queue.create(.dim)
+      seen = FALSE
+      seen(b) = TRUE
+      queue(1) = b
+      n = 1
+      i = 0
+      do while (i<n)
+         i = i + 1
+         x = queue(i)
+         do k = 1,nbr(x).element.dim
+            y = nbr(x).element(k)
+            if (x==b AND y==a) cycle
+            if (seen(y)) cycle
+            seen(y) = TRUE
+            n = n + 1
+            queue(n) = y
+         end
+      end
+
+      side.create(n)
+      side = queue(1:n)
+
+      queue.destroy
+      seen.destroy
+
+   end
+
+   make_torsion_mode(a,b,V) :: PURE
+   ! Make "V", the displacement of each atom (3 x n_atoms) per unit of the
+   ! torsion about the bond from atom "a" to atom "b": the atoms on b's side
+   ! turn about the bond by e x (r_g - r_b) per radian, e the unit vector
+   ! from a to b. The rigid-body motion is projected out in mass-weighted
+   ! coordinates, which makes the side that turns immaterial, and the
+   ! coordinate is normalised as a normal coordinate, so "V" is in the units
+   ! of a soft mode's l/sqrt(m): bohr per (m_e^1/2 bohr).
+      self :: IN
+      a,b :: INT, IN
+      V :: VEC{REAL}, OUT
+   ENSURE(V.dim==3*.dim,"V must have 3 x no. of atoms elements")
+
+      nbr :: VEC{EVEC{INT}}@
+      side :: VEC{INT}@
+      R :: MAT{REAL}@
+      q :: VEC{REAL}@
+      e,d :: VEC{REAL}(3)
+      g,k,j,n_rb :: INT
+
+      ! The turn of b's side, mass-weighted
+      .make_neighbour_lists(nbr)
+      .make_torsion_side(a,b,nbr,side)
+      e = self(b).position - self(a).position
+      e = e/norm2(e)
+      q.create(3*.dim)
+      q = ZERO
+      do k = 1,side.dim
+         g = side(k)
+         d = self(g).position - self(b).position
+         q(3*g-2:3*g) = sqrt(self(g).mass)*e.cross(d)
+      end
+
+      ! Project out the rigid-body motion and normalise
+      R.create(3*.dim,6)
+      .make_rigid_body_modes(R,n_rb)
+      do j = 1,n_rb
+         q = q - dot_product(R(:,j),q)*R(:,j)
+      end
+      q = q/norm2(q)
+
+      ! Back to displacements per unit normal coordinate
+      do g = 1,.dim
+         V(3*g-2:3*g) = q(3*g-2:3*g)/sqrt(self(g).mass*MASS_OF_ELECTRON_PER_AMU)
+      end
+
+      q.destroy
+      R.destroy
+      side.destroy
+      nbr.destroy
+
+   end
+
    mass result (res) :: pure
    ! Return the mass of the molecule
       self :: IN

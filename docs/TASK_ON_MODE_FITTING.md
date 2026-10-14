@@ -636,6 +636,63 @@ and writes the predicted ADPs for a list of temperatures (a keyword such as
 `predict_adps_at_temperatures=`). It also needs a way to start a fit from given ADPs and hold them
 fixed. Comparison 1 then needs no further code.
 
+### 5b. Torsions: rigid groups joined by single bonds (Dylan, 2026-10-14)
+
+**Why.** On gly-L-ala, def2-SVP, free ADPs give GoF 1.63 (181 parameters) against 2.64 for TLS
+with the five soft modes refined (86). Atom by atom, the largest differences between the two are
+on heavy atoms: up to 20 esd in one component for the carboxylate O1, 16 for N1 and C2, 14 for the
+methyl C3. The methyl and NH₃ hydrogens differ by 2 to 9 esd. So rotors for the end groups alone
+will not close the gap; the backbone flexes too. (Script `cmp_adps.py` in
+`~/tonto-runs/2026-10-14_motion_studies/`.)
+
+**The model.** A torsion about the bond from atom $`a`$ to atom $`b`$ turns the atoms on $`b`$'s side
+by an angle $`\tau`$ about the unit vector $`\hat{\mathbf{e}}`$ from $`a`$ to $`b`$. Atom $`g`$ on that side moves
+by
+
+```math
+\mathbf{d}_g = \hat{\mathbf{e}} \times (\mathbf{r}_g - \mathbf{r}_b) \qquad (5b.1)
+```
+
+per radian, where $`\mathbf{r}_g`$ is the position of atom $`g`$; atoms on $`a`$'s side do not move. This
+is one more column of $`\mathbf{B}_g`$ in (1), exactly like a soft mode, so the torsion's mean-square
+amplitude and its correlations go into the same $`\boldsymbol{\Sigma}`$. It is the attached rigid
+group of Trueblood and Dunitz, here with the correlations refined.
+
+**Which side moves does not matter**, once the rigid-body motion is projected out of
+(5b.1), as for the normal modes (§3.2). Mass-weight the column, $`\mathbf{q}_g = \sqrt{m_g}\,\mathbf{d}_g`$,
+project out the six rigid-body vectors, normalise $`\mathbf{q}`$ to unit length, and divide by
+$`\sqrt{m_g}`$ again. Turning $`a`$'s side instead differs from turning $`b`$'s side by a rigid rotation,
+which the projection removes. The torsion coordinate is then a mass-weighted coordinate in the
+units of a normal coordinate, so its refined amplitude gives an effective frequency through (3),
+like a soft mode's.
+
+**Which bonds.** Every bond that lies in no ring, with more than one atom on each side, and that is
+not a double, conjugated or amide bond. For gly-L-ala that is five:
+
+| bond | what turns |
+|---|---|
+| N2–C5 | the NH₃⁺ group |
+| C2–C3 | the methyl group |
+| C1–C2 | the carboxylate group |
+| N1–C2 | the alanine half against the glycine half (the backbone angle φ) |
+| C4–C5 | the glycyl NH₃⁺–CH₂ end against the rest (the backbone angle ψ) |
+
+The amide bond N1–C4 is left out: it is planar.
+
+**Code.** Build the torsion columns in `MOLECULE.PROP`, next to `make_soft_modes`, from the bond
+graph of the TLS body, and pass them to the crystal through `CRYSTAL:set_soft_modes` with the
+soft modes, if any. Everything downstream works unchanged: the response, the Jacobian, the
+correlations, positivity and the printed table. A torsion has no harmonic amplitude unless one is
+taken from the Hessian, so `a0` is negative (no restraint), as for an imaginary mode. The table
+labels a torsion by its bond instead of a frequency.
+
+**Checks.**
+1. The columns are orthogonal to the six rigid-body vectors, mass-weighted, to rounding.
+2. Turning the other side of a bond gives the same refinement to the last digit.
+3. A methyl rotor alone on a test molecule: the H ADPs widen across the C–C bond, not along it.
+4. Gly-L-ala: GoF with the torsions alone, with the soft modes alone, and with both, against
+   free ADPs; the Hamilton test for each; and the atom-by-atom comparison again.
+
 ### Tests
 
 Existing: `long/quartz_NN_HAR_L1_rhf_def2-SVP` (step 0), `short/h2o_rhf_6-31G(d)_normal_mode_analysis`
@@ -783,3 +840,39 @@ refined as before and the fifth is a stiff mode. Their numbers change a little f
 so their references are to be blessed again as a real change, not only for new printed tables.
 With no soft modes refined nothing changes: urea def2-SVP `tc-tls` GoF 3.6578, and the other
 three TLS tests give the numbers they gave before.
+
+### 2026-10-14: torsions built, first results on gly-L-ala (branch `tls-torsions`)
+
+`refine_torsions= YES` (or `torsion_bonds= { A B ... }`, the second atom's side turning) in
+`xray_data=`. `VEC{ATOM}:make_torsion_bonds` finds the bonds, `make_torsion_mode` builds each
+column with the rigid-body motion projected out, and `MOLECULE.PROP:set_crystal_U_high` appends them
+to the soft modes, `a0` negative (no restraint), frequency zero, labelled by the bond. The restraint
+scale of a torsion is the amplitude at a nominal 100 cm^-1. Restraining torsions is not decided
+(Dylan: needs more discussion).
+
+Gly-L-ala, def2-SVP, Hirshfeld atoms, cutoff 200 cm^-1, runs `tH_*` in
+`~/tonto-runs/2026-10-14_motion_studies/`:
+
+| model | N_p | GoF |
+|---|---|---|
+| TLS, soft modes left out (new build; old 3.5940) | 81 | 3.5940 |
+| TLS + five torsions | 86 | 2.8856 |
+| TLS + five soft modes (earlier) | 86 | 2.6392 |
+| TLS + five soft modes + five torsions | 91 | 2.4718 |
+| free ADPs (earlier) | 181 | 1.6330 |
+
+- The automatic search finds N1-C2, C5-N2, C2-C1, C2-C3, C4-C5, and leaves out the amide N1-C4.
+  Naming the five bonds forwards and reversed gives the same refinement to every printed digit:
+  check 2 of section 5b passes.
+- Torsion amplitudes, alone: N1-C2 3570(119), implied 82 cm^-1; C5-N2 (the NH3+ group) 51(88),
+  nothing; C2-C1 (carboxylate) 779(60); C2-C3 (methyl) 459(102); C4-C5 **-282(68)**.
+- With soft modes as well, two soft modes go negative (73 cm^-1: -697(85); 142 cm^-1: -54(32)) and
+  two torsions; four directions of Sigma are "held at 0". So the 2.4718 is partly bought with
+  negative mean-square motion.
+- **The positivity restraint does not hold when the data push hard.** Its sigma is 1/100 of the
+  coordinate's scale, but the data's chi^2 is inflated by GoF^2 (about 8), so the data win by
+  10 sigma or more. Candidates: scale the positivity sigma by 1/GoF, or impose Sigma >= 0 exactly
+  by refining a factor of Sigma (Sigma = C C^T). Not decided.
+- A negative torsion uncorrelated with T, L and S suggests the motion is correlated with them.
+  Run `tH_t_corr` (torsions with `use_soft_mode_correlations=`, 126 parameters) was slow: still
+  cycling after 30 min against 6 for the others.

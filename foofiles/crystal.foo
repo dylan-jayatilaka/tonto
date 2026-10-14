@@ -4990,26 +4990,32 @@ contains
 
    end
 
-   set_soft_modes(V,a0,freq,temperature) :: leaky, PURE
-   ! Set the soft modes whose amplitudes a TLS model refines: "V" the
+   set_soft_modes(V,a0,freq,temperature,label) :: leaky, PURE
+   ! Set the soft coordinates whose amplitudes a TLS model refines: "V" the
    ! displacement of each TLS body atom per unit normal coordinate,
    ! (3 x n_TLS_atoms, n_soft); "a0" their harmonic <Q^2>, negative for
-   ! an imaginary mode; "freq" their frequencies, cm^-1, negative for
-   ! imaginary; and the "temperature" (K) a0 is for.
+   ! an imaginary mode or a torsion; "freq" their frequencies, cm^-1,
+   ! negative for imaginary, zero for a torsion; the "temperature" (K) a0
+   ! is for; and, if present, a "label" for each, the bond of a torsion.
       self :: INOUT
       V :: MAT{REAL}, IN
       a0,freq :: VEC{REAL}, IN
       temperature :: REAL, IN
+      label :: VEC{STR}, IN, optional
    ENSURE(V.dim1==3*.n_TLS_atoms,"V: one row per TLS body atom coordinate")
    ENSURE(a0.dim==V.dim2 AND freq.dim==V.dim2,"one a0 and frequency per mode")
 
       .soft_mode_vectors.destroy
       .soft_mode_harmonic.destroy
       .soft_mode_frequency.destroy
+      .soft_mode_label.destroy
       .soft_mode_vectors = V
       .soft_mode_harmonic = a0
       .soft_mode_frequency = freq
       .soft_mode_temperature = temperature
+      .soft_mode_label.create(V.dim2)
+      .soft_mode_label = " "
+      if (present(label)) .soft_mode_label = label
 
    end
 
@@ -5729,7 +5735,7 @@ contains
    !   inequality Sigma >= 0, held while the data push against it.
    ! The scale of a coordinate is its Sigma diagonal (at least 1/1000 of
    ! the largest of T or L), or for a soft mode the harmonic amplitude at
-   ! |frequency|. sigma = Q p, Q = .TLS_basis, so row r acts on p as r Q.
+   ! |frequency|; a torsion, with no frequency, takes 100 cm^-1. sigma = Q p, Q = .TLS_basis, so row r acts on p as r Q.
    ! With R the rows r Q / s and t = (target - r . sigma)/s, W = R^T R and
    ! the shift d = R^T y with (R R^T) y = t, so that W d = R^T t.
       self :: INOUT
@@ -5777,6 +5783,7 @@ contains
       kT = .soft_mode_temperature/KELVIN_PER_HARTREE
       do j = 1,n_s
          w = abs(.soft_mode_frequency(j))/WAVENUMBER_PER_HARTREE
+         if (w==ZERO) w = HUNDRED/WAVENUMBER_PER_HARTREE
          scl(6+j) = HALF/w
          if (kT>ZERO) scl(6+j) = scl(6+j)/tanh(HALF*w/kT)
       end
@@ -6197,6 +6204,7 @@ contains
       stdout.text("Soft internal modes, amplitude <Q^2> in atomic units (m_e^1/2 bohr)^2.")
       stdout.text("Harmonic: from the Hessian. Implied: the frequency that gives the refined")
       stdout.text("amplitude at the same temperature. A negative frequency is imaginary.")
+      stdout.text("A torsion is named by its bond in place of a frequency.")
       stdout.flush
       stdout.dash(int_fields=1,real_fields=5)
       stdout.put("#",int_width=TRUE)
@@ -6209,7 +6217,9 @@ contains
       stdout.dash(int_fields=1,real_fields=5)
       do j = 1,.n_soft_modes
          stdout.put(j)
-         stdout.put(.soft_mode_frequency(j))
+         if (.soft_mode_label(j)/=" ") then; stdout.put(trim(.soft_mode_label(j)))
+         else;                               stdout.put(.soft_mode_frequency(j))
+         end
          if (.soft_mode_harmonic(j)>ZERO) then; stdout.put(.soft_mode_harmonic(j))
          else;                                  stdout.put("--")
          end

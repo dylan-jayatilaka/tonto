@@ -2498,6 +2498,35 @@ build has. One file, everything else identical, executable relinked each time.
 
 # Housekeeping
 
+## Connectivity and invariom code: X-H bond orders wrong, two radius tables, no tests (2026-10-14)
+
+Found while choosing the torsions for the motion model. `VEC{ATOM}:bond_distinguisher` (the CCDC
+rule: invariom covalent radii minus 0.08 times the Allred-Rochow difference, minus the length;
+thresholds 0.0847, 0.184, 0.27 Angstrom) gives single, 1.5, double, triple. Checked on gly-L-ala
+and urea with `put_smiles_invariom_labels` (2026-10-14):
+
+- Heavy-atom bonds are right on both: every single bond single; carboxylate C-O, amide C=O and
+  amide C-N 1.5. The torsions rely on this (`VEC{ATOM}:make_torsion_bonds`).
+- **X-H bonds are wrong.** In urea the shorter N-H (0.99 Angstrom) comes out 1.5, the longer
+  (1.03) single, so the H invariom labels differ. The rule is not meant for H. Fix: X-H always
+  single.
+- Bonding uses the CCDC radii (`ATOM:is_bonded_to`), bond order the invariom radii; they could
+  disagree for some elements.
+- Small: the comment of `bond_distinguisher` is wrong (says it returns true); `smiles_bond_orders`
+  has a case 25 that cannot occur; some labels print with a leading space (not traced).
+- **No test** exercises the labels, the bond orders or `VEC{ATOM}:find_groups`; the six tests that
+  mention invarioms do so only in a comment.
+
+## A `SMILES_PROCESSOR` module (Dylan, 2026-10-14; later)
+
+The parser of SMILES-like patterns is `BREAKDOWN_DATA::get_group_structure` with four checks
+(about 200 lines, private; elements, branches and ring-closure digits only: no bond orders,
+charges, H counts, aromatic atoms or `[...]` atoms), and the substructure matcher is
+`VEC{ATOM}:find_groups` with seven helpers (about 220 lines; elements and connections only). Both
+came from `archive/energies-breakdown`; their only user is the inert energy breakdown. Moving them
+into one module with its own test is about a day; a full SMILES reader is several days and a
+writer more. Not needed for the torsions. Do it with the revival of the energy breakdown.
+
 ## The energy breakdown is inert on `develop` — present, switched off, driver missing (2026-08-18)
 
 Found while closing the branch-recovery effort. `breakdown_data.foo` is **in the tree and
