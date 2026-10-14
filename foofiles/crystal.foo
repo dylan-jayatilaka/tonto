@@ -5730,22 +5730,24 @@ contains
    ! . with use_soft_mode_correlations=, a cross term toward zero, s =
    !   correlation_restraint x sqrt(scale_p scale_q): its correlation
    !   coefficient toward zero;
-   ! . with use_positive_TLS_sigma=, v^T Sigma v toward zero for each eigenvector
-   !   v of Sigma with a negative eigenvalue, s = 1/100 of its scale: the
-   !   inequality Sigma >= 0, held while the data push against it.
+   ! With use_positive_TLS_sigma=, it also sets the constraints of the
+   ! solve: v^T Sigma v = 0 exactly after the step, for each direction v
+   ! of .TLS_held_directions (see update_TLS_held_directions), which keeps
+   ! Sigma >= 0.
    ! The scale of a coordinate is its Sigma diagonal (at least 1/1000 of
    ! the largest of T or L), or for a soft mode the harmonic amplitude at
-   ! |frequency|; a torsion, with no frequency, takes 100 cm^-1. sigma = Q p, Q = .TLS_basis, so row r acts on p as r Q.
+   ! |frequency|; a torsion, with no frequency, takes 100 cm^-1.
+   ! sigma = Q p, Q = .TLS_basis, so row r acts on p as r Q.
    ! With R the rows r Q / s and t = (target - r . sigma)/s, W = R^T R and
    ! the shift d = R^T y with (R R^T) y = t, so that W d = R^T t.
       self :: INOUT
    ENSURE(.xray_data.ls.allocated,"no least-squares data")
 
-      X,p,sv,scl,tg,sgm,t,y,ev,e2 :: VEC{REAL}@
+      X,p,sv,scl,tg,sgm,t,y,e2,tc,rs :: VEC{REAL}@
       pr :: MAT{INT}@
-      rw,RQ,RR,Smat,evec,V2 :: MAT{REAL}@
+      rw,RQ,RR,Smat,V2,Rc :: MAT{REAL}@
       w,kT,big,fac :: REAL
-      n_s,n_sig,n_v,k,first,n_p,n_r,i,j,a,ip,iq :: INT
+      n_s,n_sig,n_v,k,first,n_p,n_r,i,j,ip,iq,n_h,h :: INT
 
       n_s   = .n_soft_modes
       n_sig = .n_TLS_sigma
@@ -5811,28 +5813,34 @@ contains
             sgm(n_r) = .xray_data.correlation_restraint*sqrt(scl(ip)*scl(iq))
          end
       end
+      ! Positivity: directions of Sigma held exactly at zero, as constraints
       .n_TLS_held_at_zero = 0
+      .xray_data.ls.constraint_R.destroy
+      .xray_data.ls.constraint_t.destroy
       if (.xray_data.use_positive_TLS_sigma) then
-         ev.create(n_v)
-         evec.create(n_v,n_v)
-         RR = Smat
-         RR.solve_symmetric_eigenproblem(ev,evec)
-         big = maxval(abs(ev))
-         do a = 1,n_v
-            if (ev(a)>=-TOL(8)*big) cycle
-            n_r = n_r + 1
-            do i = 1,n_sig
-               ip = pr(1,i)
-               iq = pr(2,i)
-               fac = evec(ip,a)*evec(iq,a)
-               if (ip/=iq) fac = TWO*fac
-               rw(n_r,i) = fac
+         .update_TLS_held_directions(Smat,.xray_data.ls.constraint_mu)
+         if (.TLS_held_directions.allocated) then
+            n_h = .TLS_held_directions.dim2
+            Rc.create(n_h,n_p)
+            tc.create(n_h)
+            rs.create(n_sig)
+            Rc = ZERO
+            do h = 1,n_h
+               do i = 1,n_sig
+                  ip = pr(1,i)
+                  iq = pr(2,i)
+                  fac = .TLS_held_directions(ip,h)*.TLS_held_directions(iq,h)
+                  if (ip/=iq) fac = TWO*fac
+                  rs(i) = fac
+               end
+               Rc(h,first:first+k-1) = matmul(rs,.TLS_basis)
+               tc(h) = -dot_product(rs,sv)
             end
-            tg(n_r) = ZERO
-            sgm(n_r) = sum(evec(:,a)**2*scl)/HUNDRED
-            .n_TLS_held_at_zero = .n_TLS_held_at_zero + 1
+            .xray_data.ls.constraint_R = Rc
+            .xray_data.ls.constraint_t = tc
+            .n_TLS_held_at_zero = n_h
+            rs.destroy; tc.destroy; Rc.destroy
          end
-         RR.destroy; evec.destroy; ev.destroy
       end
 
       .xray_data.ls.restraint_W.destroy
@@ -5879,6 +5887,85 @@ contains
 
       Smat.destroy; scl.destroy; sgm.destroy; tg.destroy; rw.destroy
       sv.destroy; p.destroy; X.destroy; pr.destroy
+
+   end
+
+   update_TLS_held_directions(Smat,mu) :: leaky
+   ! Update .TLS_held_directions, the directions v of the TLS model's
+   ! covariance "Smat" that the solve holds at v^T Sigma v = 0 exactly:
+   ! an active set for the inequality Sigma >= 0. First release each held
+   ! direction whose Lagrange multiplier "mu", from the last solve, is
+   ! negative: the data pull it back to positive values. Then add each
+   ! eigenvector of "Smat" with a negative eigenvalue, less its part along
+   ! the directions still held, normalised. The set is kept from one fit
+   ! to the next, and cleared if the number of coordinates changes.
+      self :: INOUT
+      Smat :: MAT{REAL}, IN
+      mu :: VEC{REAL}@, IN
+
+      M,evec,H :: MAT{REAL}@
+      ev,v :: VEC{REAL}@
+      keep :: VEC{BIN}@
+      big :: REAL
+      n_v,a,j,n_h :: INT
+
+      n_v = Smat.dim1
+      if (.TLS_held_directions.allocated) then
+         if (.TLS_held_directions.dim1/=n_v) .TLS_held_directions.destroy
+      end
+
+      ! Release those the data pull away from
+      if (.TLS_held_directions.allocated AND mu.allocated) then
+      if (mu.dim==.TLS_held_directions.dim2) then
+         keep.create(mu.dim)
+         keep = mu>=ZERO
+         n_h = count(keep)
+         if (n_h<mu.dim) then
+            H.create(n_v,n_h)
+            n_h = 0
+            do j = 1,mu.dim
+               if (NOT keep(j)) cycle
+               n_h = n_h + 1
+               H(:,n_h) = .TLS_held_directions(:,j)
+            end
+            .TLS_held_directions.destroy
+            if (n_h>0) call move_alloc(H,.TLS_held_directions)
+            H.destroy
+         end
+         keep.destroy
+      end
+      end
+
+      ! Add each new negative direction
+      ev.create(n_v)
+      evec.create(n_v,n_v)
+      M = Smat
+      M.solve_symmetric_eigenproblem(ev,evec)
+      big = max(maxval(abs(ev)),TOL(20))
+
+      v.create(n_v)
+      do a = 1,n_v
+         if (ev(a)>=-TOL(8)*big) cycle
+
+         ! The part not already held
+         v = evec(:,a)
+         n_h = 0
+         if (.TLS_held_directions.allocated) n_h = .TLS_held_directions.dim2
+         do j = 1,n_h
+            v = v - dot_product(.TLS_held_directions(:,j),v)*.TLS_held_directions(:,j)
+         end
+         if (norm2(v)<HALF) cycle
+         v = v/norm2(v)
+
+         ! Hold it
+         H.create(n_v,n_h+1)
+         if (n_h>0) H(:,1:n_h) = .TLS_held_directions
+         H(:,n_h+1) = v
+         .TLS_held_directions.destroy
+         call move_alloc(H,.TLS_held_directions)
+      end
+
+      v.destroy; M.destroy; evec.destroy; ev.destroy
 
    end
 

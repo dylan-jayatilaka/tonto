@@ -71,8 +71,8 @@ contains
 
    set_jacobian(J,labels) :: leaky, PURE
    ! Set the Jacobian J = dX/dp and the parameter labels. The parameter
-   ! values, offset and covariance are cleared: set_parameters_from makes
-   ! them for the X in hand.
+   ! values, offset, covariance and constraints are cleared:
+   ! set_parameters_from makes them for the X in hand.
       self :: INOUT
       J :: MAT{REAL}, IN
       labels :: VEC{STR}, IN
@@ -88,6 +88,9 @@ contains
       .param_esd.destroy
       .param_covariance.destroy
       .dp.destroy
+      .constraint_R.destroy
+      .constraint_t.destroy
+      .constraint_mu.destroy
 
    end
 
@@ -169,10 +172,13 @@ contains
 
    solve_normal_equations(A,rhs,near_0_tol,dp) :: leaky
    ! Solve the normal equations "A" dp = "rhs" for the parameter shift
-   ! "dp", filtering out eigenvalues of A below "near_0_tol" and applying
-   ! the restraints if .restraint_W is set. Keeps the shift in .dp, the
-   ! covariance (A+W)^-1 in .param_covariance, the effective parameter
-   ! count, and what the filter found.
+   ! "dp", filtering out eigenvalues of A below "near_0_tol", applying
+   ! the restraints if .restraint_W is set, and holding the constraints
+   ! .constraint_R dp = .constraint_t exactly if they are set, with their
+   ! multipliers in .constraint_mu. Keeps the
+   ! shift in .dp, the covariance (A+W)^-1 (within the constraints) in
+   ! .param_covariance, the effective parameter count, and what the
+   ! filter found.
       self :: INOUT
       A :: MAT{REAL}, INOUT
       rhs :: VEC{REAL}, IN
@@ -182,12 +188,29 @@ contains
    ENSURE(rhs.dim==A.dim1,"wrong size, rhs")
    ENSURE(dp.dim==A.dim1,"wrong size, dp")
 
-      C :: MAT{REAL}@
+      C,W :: MAT{REAL}@
+      p0 :: VEC{REAL}@
       n_p :: INT
 
       n_p = A.dim1
 
-      if (.restraint_W.allocated) then
+      if (.constraint_R.allocated) then
+         ENSURE(.constraint_R.dim2==n_p,"wrong size, constraint_R")
+         ENSURE(.constraint_t.allocated,"no constraint_t")
+         W.create(n_p,n_p)
+         p0.create(n_p)
+         W = ZERO
+         p0 = ZERO
+         if (.restraint_W.allocated) then
+            W = .restraint_W
+            p0 = .restraint_shift
+         end
+         .constraint_mu.destroy
+         .constraint_mu.create(.constraint_R.dim1)
+         A.solve_constrained_linear_equations(rhs,W,p0,.constraint_R,.constraint_t,dp, &
+            near_0_tol,.near_0,.near_0_evals,.near_0_evecs,.eigenvalues,C,.n_param_eff,.constraint_mu)
+         p0.destroy; W.destroy
+      else if (.restraint_W.allocated) then
          ENSURE(.restraint_W.dim1==n_p,"wrong size, restraint_W")
          ENSURE(.restraint_shift.allocated,"no restraint_shift")
          ENSURE(.restraint_shift.dim==n_p,"wrong size, restraint_shift")

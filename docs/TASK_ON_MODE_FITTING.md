@@ -818,6 +818,16 @@ eigenvalue filter. §3.8 and §4 state what the code does.
 - S. C. Capelli, H.-B. Bürgi, S. A. Mason and D. Jayatilaka, *Acta Cryst.* **C70**, 949 (2014).
   Gly-L-ala, neutron diffraction at 12, 50, 150 and 295 K.
 - S. C. Capelli et al., *IUCrJ* **1**, 361 (2014). Gly-L-ala, X-ray HAR at six temperatures.
+- C. L. Lawson and R. J. Hanson, *Solving Least Squares Problems* (Prentice-Hall, 1974; SIAM
+  reprint 1995). Least squares with linear equality constraints through a basis of the null
+  space: the method of `MAT{REAL}:solve_constrained_linear_equations`. Chapter to confirm.
+- G. H. Golub and C. F. Van Loan, *Matrix Computations*, 3rd ed. (Johns Hopkins, 1996), probably
+  section 12.1, constrained least squares; Householder QR (already cited in `mat{real}.foo`).
+  `~/Dropbox/manuscripts/Golub-van-Loan_1996_Matrix_Computations.djvu`; the section is to confirm
+  (the djvu file could not be searched here).
+- J. Nocedal and S. J. Wright, *Numerical Optimization*, 2nd ed. (Springer, 2006): section 16.2,
+  *Null-space method*; section 16.5, active-set methods.
+  `~/Dropbox/manuscripts/Nocedal-Wright_2006_Numerical_Optimization_2ed.pdf`.
 - S. F. Parker and P. I. Haris, *Spectroscopy* **22**, 297 (2008). INS, IR and Raman of amino
   acids and dipeptides, Gly-Ala among them (abstract only seen).
 
@@ -876,3 +886,23 @@ Gly-L-ala, def2-SVP, Hirshfeld atoms, cutoff 200 cm^-1, runs `tH_*` in
 - A negative torsion uncorrelated with T, L and S suggests the motion is correlated with them.
   Run `tH_t_corr` (torsions with `use_soft_mode_correlations=`, 126 parameters) was slow: still
   cycling after 30 min against 6 for the others.
+
+### 2026-10-14 (evening): positivity as an exact constraint, an active set
+
+The positivity restraint is replaced by exact constraints (Dylan): `CRYSTAL:update_TLS_held_directions`
+holds each direction v of Sigma that went negative at v^T Sigma v = 0, through
+`MAT{REAL}:solve_constrained_linear_equations` (null-space method from `Householder_QR` of R^T,
+which now also gives the full Q; check 4 in `check_restrained_solve`, ctest
+`restrained_least_squares_known_answer`, passes). The constraint rows and their multipliers are
+`LEAST_SQUARES.constraint_R`, `constraint_t`, `constraint_mu`. Explained, with a figure, in a
+private page: https://claude.ai/artifact/L1Eyioc36BzQuHadDv3PXj
+
+First version cleared the held set at each fit; on gly-L-ala the NH3+ torsion (amplitude near 0)
+was released and caught again every cycle and the Hirshfeld cycles never settled (aT_dbg: GoF
+2.905, shift/esd 43, 1.1, 5.9, 0.03, 0.02, 0.43 on H1N2). Now the set is kept across fits and a
+direction is released only when its Lagrange multiplier is negative (Nocedal and Wright 16.5).
+
+**In flight, 2026-10-14 20:34:** runs `bT`, `bTS`, `bTc`, `bT_dbg` in
+`~/tonto-runs/2026-10-14_motion_studies/` (`run_b.sh`); `watch_b.sh` writes `SUMMARY_b.md` there
+when they end. Check: do the cycles settle; GoF of torsions alone, with soft modes, with
+correlations; which directions are held.

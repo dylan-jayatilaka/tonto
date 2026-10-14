@@ -1543,7 +1543,9 @@ contains
    ! Given an m x n matrix "self" decomposes it into Q.R where:
    ! - "Q" is an m x n orthonormal matrix, and
    ! - "R" is an n x n upper triangular matrix
-   ! using the Householder algorithm.
+   ! using the Householder algorithm. If "Q" is m x m it is the full
+   ! orthogonal matrix, whose last m - n columns span the orthogonal
+   ! complement of the columns of "self".
    ! See Golub & van Loan p. 224 & 211, especially comments
    ! regarding how to deal with the outer product efficiently.
       self :: IN
@@ -1551,7 +1553,7 @@ contains
       R :: MAT{REAL}, OUT
 
    ENSURE(.dim1>=.dim2,"more vectors than dimension of vector space")
-   ENSURE(.is_same_shape_as(Q),"Wrong shape, Q")
+   ENSURE(Q.dim1==.dim1 AND (Q.dim2==.dim2 OR Q.dim2==.dim1),"Wrong shape, Q")
    ENSURE(R.is_square,"R is not square!")
    ENSURE(R.dim1==.dim2,"Wrong size, R")
 
@@ -3494,16 +3496,140 @@ contains
 
    end
 
+   solve_constrained_linear_equations(rhs,W,prior_shift,R,t,ans,n0_tol,n0,n0_eval,n0_evec,eval,ps_inv,n_eff,mu) :: leaky, PURE
+   ! Solve the restrained normal equations of solve_restrained_linear_equations,
+   !    (self + W) ans = rhs + W prior_shift,
+   ! subject to the linear constraints "R" ans = "t", held exactly. The
+   ! null-space method: ans = ans_0 + Z y, where ans_0 is the shortest
+   ! solution of R ans_0 = t and the columns of Z are an orthonormal basis
+   ! of the null space of R, both from the Householder QR of R^T; a
+   ! constraint that depends on the others is dropped. y solves the
+   ! reduced equations
+   !    Z^T (self+W) Z y = Z^T [rhs + W prior_shift - (self+W) ans_0]
+   ! with the eigenvalue filter. "ps_inv" is the covariance
+   ! Z [Z^T (self+W) Z]^-1 Z^T, with no variance across the constraints,
+   ! and "n_eff" = tr[ps_inv self]. The filter's eigenvalues are those of
+   ! the reduced equations; "n0_evec" is mapped back to all parameters.
+   ! If present, "mu" are the Lagrange multipliers of the constraints:
+   ! the gradient of the quadratic at "ans" is R^T mu. For a constraint
+   ! that stands for R_h ans >= t_h, a negative mu_h means the data pull
+   ! away from it, and it can be released. A dropped constraint has mu 0.
+      self        :: IN
+      rhs         :: VEC{REAL}, IN
+      W           :: MAT{REAL}, IN
+      prior_shift :: VEC{REAL}, IN
+      R           :: MAT{REAL}, IN
+      t           :: VEC{REAL}, IN
+      ans         :: VEC{REAL}, OUT
+      n0_tol      :: REAL, IN
+      n0          :: INT, OUT
+      n0_eval     :: VEC{REAL}@, OUT
+      n0_evec     :: MAT{REAL}@, OUT
+      eval        :: VEC{REAL}@, OUT
+      ps_inv      :: MAT{REAL}@, OUT
+      n_eff       :: REAL, OUT
+      mu          :: VEC{REAL}, OUT, optional
+
+   ENSURE(.is_square,"not square")
+   ENSURE(W.is_same_shape_as(self),"wrong shape, W")
+   ENSURE(rhs.dim==.dim1,"wrong size, rhs")
+   ENSURE(prior_shift.dim==.dim1,"wrong size, prior_shift")
+   ENSURE(R.dim2==.dim1,"wrong size, R")
+   ENSURE(t.dim==R.dim1,"wrong size, t")
+   ENSURE(NOT present(mu) OR mu.dim==R.dim1,"wrong size, mu")
+
+      AW,Rt,Qf,R1,Z,red,red_inv,red_evec :: MAT{REAL}@
+      b,c,ans_0,y,rb :: VEC{REAL}@
+      kept :: VEC{BIN}@
+      big :: REAL
+      n_p,n_z,m,i,k :: INT
+
+      n_p = .dim1
+
+      ! The null space of R, and the shortest solution of R ans_0 = t,
+      ! from R^T = Q_1 R_1: ans_0 = Q_1 c with R_1^T c = t. The null space
+      ! is spanned by the rest of Q, and by any column of Q_1 whose
+      ! constraint depends on the others (R_1 has no diagonal there)
+      m = R.dim1
+      Rt = transpose(R)
+      Qf.create(n_p,n_p)
+      R1.create(m,m)
+      Rt.Householder_QR(Qf,R1)
+      big = max(maxval(abs(R1)),TOL(20))
+      kept.create(m)
+      do i = 1,m
+         kept(i) = abs(R1(i,i))>TOL(10)*big
+      end
+      c.create(m)
+      do i = 1,m
+         c(i) = ZERO
+         if (NOT kept(i)) cycle
+         c(i) = (t(i) - dot_product(R1(1:i-1,i),c(1:i-1)))/R1(i,i)
+      end
+      ans_0.create(n_p)
+      ans_0 = matmul(Qf(:,1:m),c)
+      n_z = n_p - count(kept)
+      Z.create(n_p,n_z)
+      Z(:,1:n_p-m) = Qf(:,m+1:n_p)
+      k = n_p - m
+      do i = 1,m
+         if (kept(i)) cycle
+         k = k + 1
+         Z(:,k) = Qf(:,i)
+      end
+
+      ! The reduced equations in the null space
+      AW.create(n_p,n_p)
+      AW = self + W
+      b.create(n_p)
+      b.to_product_of(W,prior_shift)
+      b = rhs + b - matmul(AW,ans_0)
+      red.create(n_z,n_z)
+      red = matmul(transpose(Z),matmul(AW,Z))
+      rb.create(n_z)
+      rb.to_product_of(Z,b,transpose_a=TRUE)
+      y.create(n_z)
+      red.solve_ill_linear_equations_v1(rb,y,n0_tol,n0,n0_eval,red_evec,eval,red_inv)
+
+      ! Back to all parameters
+      ans = ans_0 + matmul(Z,y)
+      ps_inv.create(n_p,n_p)
+      ps_inv = matmul(Z,matmul(red_inv,transpose(Z)))
+      n_eff = ps_inv.trace_product_with(self)
+      if (red_evec.allocated) then
+         n0_evec.create(n_p,red_evec.dim2)
+         n0_evec = matmul(Z,red_evec)
+      end
+
+      ! The multipliers: R_1 mu = Q_1^T (self+W) ans - Q_1^T b_full, by back substitution
+      if (present(mu)) then
+         b.to_product_of(W,prior_shift)
+         b = matmul(AW,ans) - rhs - b
+         c = matmul(transpose(Qf(:,1:m)),b)
+         do i = m,1,-1
+            mu(i) = ZERO
+            if (NOT kept(i)) cycle
+            mu(i) = (c(i) - dot_product(R1(i,i+1:m),mu(i+1:m)))/R1(i,i)
+         end
+      end
+
+      red_evec.destroy; red_inv.destroy; y.destroy; rb.destroy; red.destroy
+      b.destroy; AW.destroy; ans_0.destroy; c.destroy; kept.destroy; Z.destroy
+      R1.destroy; Qf.destroy; Rt.destroy
+
+   end
+
    check_restrained_solve result (n_failed) :: selfless, leaky
    ! Check solve_restrained_linear_equations on a small problem and return
    ! the number of failed checks: zero weight gives the plain solution;
    ! a large weight on one parameter holds it at its prior and lowers the
    ! effective number of parameters by one; a ridge on every parameter
-   ! gives n_eff between those two.
+   ! gives n_eff between those two; and solve_constrained_linear_equations
+   ! with that one parameter held exactly gives the large-weight answer.
       n_failed :: INT
 
-      A,W,inv,n0_evec :: MAT{REAL}@
-      rhs,p0,x,y,n0_eval,eval :: VEC{REAL}@
+      A,W,inv,n0_evec,Rc :: MAT{REAL}@
+      rhs,p0,x,y,x2,n0_eval,eval,tc :: VEC{REAL}@
       n_eff,n_eff_0,err,tol :: REAL
       n0,i,j :: INT
 
@@ -3539,6 +3665,7 @@ contains
       err = max(abs(y(1)-rhs(1)),abs(y(3)-rhs(3)))
       if (err>TOL(6) OR abs(n_eff-TWO)>TOL(6)) n_failed = n_failed + 1
       n0_eval.destroy; n0_evec.destroy; eval.destroy; inv.destroy
+      x2 = x
 
       ! 3. A ridge on everything: 0 < n_eff < 3
       W = ZERO
@@ -3556,7 +3683,19 @@ contains
       if (n_eff<=ZERO OR n_eff>=THREE OR abs(n_eff-n_eff_0)>tol) n_failed = n_failed + 1
       n0_eval.destroy; n0_evec.destroy; eval.destroy; inv.destroy
 
-      y.destroy; x.destroy; W.destroy; p0.destroy; rhs.destroy; A.destroy
+      ! 4. The same as 2, as an exact constraint x(2) = 0.7 with no weight
+      W = ZERO
+      p0 = ZERO
+      Rc.create(1,3); Rc = ZERO; Rc(1,2) = ONE
+      tc.create(1);   tc = 0.7d0
+      A.solve_constrained_linear_equations(rhs,W,p0,Rc,tc,y,tol,n0,n0_eval,n0_evec,eval,inv,n_eff)
+      if (abs(y(2)-0.7d0)>tol) n_failed = n_failed + 1
+      if (maxval(abs(y-x2))>TOL(6) OR abs(n_eff-TWO)>TOL(6)) n_failed = n_failed + 1
+      if (abs(inv(2,2))>tol) n_failed = n_failed + 1
+      n0_eval.destroy; n0_evec.destroy; eval.destroy; inv.destroy
+      tc.destroy; Rc.destroy
+
+      x2.destroy; y.destroy; x.destroy; W.destroy; p0.destroy; rhs.destroy; A.destroy
 
    end
 
