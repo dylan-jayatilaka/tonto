@@ -645,6 +645,12 @@ contains
    !   dN/dR = the change in the electron population of atom A per unit
    !           move of its nucleus
    !
+   ! and the two parts of eps, with D = e.(d rho_A/d R_A) the change of
+   ! atom A's own density (its walls moving with the atoms):
+   !
+   !   eps_own = int |D - m|^2 dr / int |d|^2 dr,  atom A's own non-rigidity
+   !   eps_nb  = int |d - D|^2 dr / int |d|^2 dr,  the share of its neighbours
+   !
    ! Here d = e.(d rho/d R_A) is the change in the molecular density per
    ! unit move of nucleus A, m = -e.grad rho_A is that change if atom A
    ! moved rigidly, and D and M are their Fourier transforms at the
@@ -673,6 +679,7 @@ contains
       radii_rho,radii_esp :: VEC{EVEC{REAL}}@
       chi0,chi,pos0,pt,ptp,ptm,D0,Q,Fr,Fi,kp :: MAT{REAL}@
       eps_r,eps_k,dNdR :: MAT{REAL}@
+      eps_own,eps_nb,rhoA :: MAT{REAL}@
       MOs0 :: OPMATRIX@
       wt,Wc,Wp,Wm,rho_p,rho_m,rho0_p,rho0_m,d,mA :: VEC{REAL}@
       frac,N_p,N_m,R_pair,f_rho,f_V :: VEC{REAL}@
@@ -763,6 +770,8 @@ contains
       frac.create(n_w)
       N_p.create(n_c);    N_m.create(n_c)
       eps_r.create(n_pair,n_c); eps_k.create(n_pair,n_c); dNdR.create(n_pair,n_c)
+      eps_own.create(n_pair,n_c); eps_nb.create(n_pair,n_c)
+      rhoA.create(n_g,n_c)
       Q.create(n_g,n_c+1)
       eps_k = -ONE
       do k = 1,n_t
@@ -801,8 +810,12 @@ contains
                   .make_TFVC_wall_chi(chi,chi0,a,b,frac(k))
                   .becke_grid.make_Salvador_cell_fn(Wc,pt,a,chi,stiff(s))
                end
-               if (side==1) then; N_p(c) = sum(wt*Wc*rho_p)
-               else;              N_m(c) = sum(wt*Wc*rho_m)
+               if (side==1) then
+                  N_p(c) = sum(wt*Wc*rho_p)
+                  rhoA(:,c) = Wc*rho_p
+               else
+                  N_m(c) = sum(wt*Wc*rho_m)
+                  rhoA(:,c) = (rhoA(:,c) - Wc*rho_m)/(TWO*del)
                end
             end
          end
@@ -835,6 +848,8 @@ contains
             end
             mA = (Wm*rho0_m - Wp*rho0_p)/(TWO*del)
             eps_r(p,c) = sum(wt*(d-mA)**2)/D2
+            eps_own(p,c) = sum(wt*(rhoA(:,c)-mA)**2)/D2
+            eps_nb(p,c)  = sum(wt*(d-rhoA(:,c))**2)/D2
             Q(:,c+1) = wt*mA
          end
 
@@ -856,7 +871,9 @@ contains
             .put_TFVC_wall_scan_files(a,b,stiff(s),frac,R_pair(p) &
                                      ,eps_r(p,(s-1)*n_w+1:s*n_w)  &
                                      ,eps_k(p,(s-1)*n_w+1:s*n_w)  &
-                                     ,dNdR(p,(s-1)*n_w+1:s*n_w))
+                                     ,dNdR(p,(s-1)*n_w+1:s*n_w)   &
+                                     ,eps_own(p,(s-1)*n_w+1:s*n_w) &
+                                     ,eps_nb(p,(s-1)*n_w+1:s*n_w))
          end
 
       end
@@ -867,6 +884,10 @@ contains
                                   ,eps_r(:,(s-1)*n_w+1:s*n_w)                          &
                                   ,eps_k(:,(s-1)*n_w+1:s*n_w)                          &
                                   ,dNdR(:,(s-1)*n_w+1:s*n_w))
+         .put_TFVC_wall_share_table(stiff(s),pair_a,pair_b,R_pair &
+                                   ,eps_own(:,(s-1)*n_w+n_t+1:(s-1)*n_w+n_t+2) &
+                                   ,eps_nb(:,(s-1)*n_w+n_t+1:(s-1)*n_w+n_t+2)  &
+                                   ,eps_own(:,n_c),eps_nb(:,n_c))
       end
       .put_Hirshfeld_following_table(pair_a,pair_b,R_pair,eps_r(:,n_c),eps_k(:,n_c),dNdR(:,n_c))
 
@@ -877,6 +898,7 @@ contains
       .make_r_density_mx
 
       ! Clean
+      rhoA.destroy; eps_nb.destroy; eps_own.destroy
       Q.destroy; dNdR.destroy; eps_k.destroy; eps_r.destroy
       N_m.destroy; N_p.destroy; frac.destroy
       mA.destroy; d.destroy; rho0_m.destroy; rho0_p.destroy
@@ -945,20 +967,315 @@ contains
 
    end
 
-   put_TFVC_wall_scan_files(a,b,stiffness,frac,R_AB,eps,eps_k,dNdR)
+   put_TFVC_atom_nonrigidity(H_only) :: leaky
+   ! For each atom A, put how well its TFVC atom (the walls of the current
+   ! partition model, at the stiffness of the Becke grid) and its
+   ! Hirshfeld atom follow the nucleus in every direction. With d_i the
+   ! change of the molecular density per unit move of nucleus A along
+   ! axis i (a central difference of two SCFs, the walls moving with the
+   ! atoms), D_i that of atom A's own density, and m_i that of the rigid
+   ! atom, it makes the 3x3 matrices
+   !
+   !   E_ij = int (d_i-m_i)(d_j-m_j),  O_ij = int (D_i-m_i)(D_j-m_j),
+   !   N_ij = int (d_i-D_i)(d_j-D_j),  T_ij = int d_i d_j .
+   !
+   ! For each bond A-B, with e the unit vector from A to B and P = 1 - ee
+   ! the projector perpendicular to it, it puts eps = e.E.e/e.T.e and
+   ! eps_perp = tr(PE)/tr(PT), and the own and neighbour parts from O and
+   ! N the same way; eps along the bond is that of put_TFVC_wall_scans at
+   ! the same walls. For each atom it puts eps_U = tr(UE)/tr(UT), U the
+   ! atom's ADP: the error of the rigid-atom model for its thermal
+   ! motion, and its own and neighbour parts. If "H_only" is TRUE only
+   ! the hydrogen atoms are moved. The atoms and wavefunction are put back.
+      self :: INOUT
+      H_only :: BIN, optional, IN
+
+   ENSURE(.atom.allocated,"no atoms")
+   ENSURE(.density_mx.is_allocated_with_genre("r "),"needs a restricted density")
+   ENSURE(.MOs.allocated,"no MOs")
+
+      bonds_for :: VEC{EVEC{INT}}@
+      chi0,pos0,pt,ptp,ptm,D0 :: MAT{REAL}@
+      dd,mT,mH,DT,DH :: MAT{REAL}@
+      bond_res,atom_res :: MAT{REAL}@
+      MOs0 :: OPMATRIX@
+      wt,Wc,Wp,Wm,rho_p,rho_m,rho0_p,rho0_m,rTp,rHp :: VEC{REAL}@
+      row_a,row_b :: VEC{INT}@
+      Tdd,Emod,Omod,Nmod,Ehir,Ohir,Nhir,Pperp,Uadp :: MAT{REAL}(3,3)
+      e,ei :: VEC{REAL}(3)
+      del,sgn :: REAL
+      stiff,n_g,n_rows,n_moved,a,b,n,i,j,side,row :: INT
+      only_H,has_U :: BIN
+
+      only_H = FALSE
+      if (present(H_only)) only_H = H_only
+      del = 0.01d0
+
+      ! Walls of the partition model, fixed as fractions of each bond
+      .make_Salvador_radii
+      bonds_for = .Salvador_bonds_for
+      chi0      = .Salvador_chi
+
+      ! The atoms moved, and the result tables
+      n_moved = 0
+      n_rows  = 0
+      do a = 1,.atom.dim
+         if (only_H AND .atom(a).atomic_number/=1) cycle
+         n_moved = n_moved + 1
+         n_rows  = n_rows + bonds_for(a).element.dim
+      end
+      row_a.create(n_rows); row_b.create(n_rows)
+      bond_res.create(n_rows,12)
+      atom_res.create(.atom.dim,12)
+      atom_res = -ONE
+
+      ! The reference geometry, wavefunction and grid
+      pos0.create(3,.atom.dim)
+      do a = 1,.atom.dim
+         pos0(:,a) = .atom(a).position
+      end
+      MOs0 = .MOs
+      D0   = .density_mx.r
+      .set_up_becke_grid
+      stiff = .becke_grid.Salvador_stiffness
+      .becke_grid.make_grid(pt,wt)
+
+      ! Work space
+      n_g = pt.dim1
+      ptp.create(n_g,3);  ptm.create(n_g,3)
+      Wc.create(n_g);     Wp.create(n_g);     Wm.create(n_g)
+      rho_p.create(n_g);  rho_m.create(n_g)
+      rho0_p.create(n_g); rho0_m.create(n_g)
+      rTp.create(n_g);    rHp.create(n_g)
+      dd.create(n_g,3);   mT.create(n_g,3);   mH.create(n_g,3)
+      DT.create(n_g,3);   DH.create(n_g,3)
+
+      row = 0
+      do a = 1,.atom.dim
+         if (only_H AND .atom(a).atomic_number/=1) cycle
+
+         ! The displaced SCFs along x, y and z, and the rigid atoms
+         do i = 1,3
+            ei = ZERO
+            ei(i) = ONE
+            do side = 1,2
+               sgn = ONE
+               if (side==2) sgn = -ONE
+               .atom(a).set_position(pos0(:,a) + sgn*del*ei)
+               .MOs = MOs0
+               .prepare_SCF_at_new_geometry
+               .SCF
+               .make_r_density_mx
+               .set_up_becke_grid
+               if (side==1) then
+                  .make_ED_grid_r(rho_p,pt)
+                  .becke_grid.make_Salvador_cell_fn(Wc,pt,a,chi0,stiff)
+                  rTp = Wc*rho_p
+                  .make_stockholder_atom_weight(Wc,a,pt)
+                  rHp = Wc*rho_p
+               else
+                  .make_ED_grid_r(rho_m,pt)
+                  .becke_grid.make_Salvador_cell_fn(Wc,pt,a,chi0,stiff)
+                  DT(:,i) = (rTp - Wc*rho_m)/(TWO*del)
+                  .make_stockholder_atom_weight(Wc,a,pt)
+                  DH(:,i) = (rHp - Wc*rho_m)/(TWO*del)
+               end
+            end
+            dd(:,i) = (rho_p - rho_m)/(TWO*del)
+            .atom(a).set_position(pos0(:,a))
+            .set_up_becke_grid
+            ptm = pt
+            ptp = pt
+            ptm(:,i) = pt(:,i) - del
+            ptp(:,i) = pt(:,i) + del
+            .make_ED_grid_r(rho0_m,ptm,D0)
+            .make_ED_grid_r(rho0_p,ptp,D0)
+            .becke_grid.make_Salvador_cell_fn(Wm,ptm,a,chi0,stiff)
+            .becke_grid.make_Salvador_cell_fn(Wp,ptp,a,chi0,stiff)
+            mT(:,i) = (Wm*rho0_m - Wp*rho0_p)/(TWO*del)
+            .make_stockholder_atom_weight(Wm,a,ptm)
+            .make_stockholder_atom_weight(Wp,a,ptp)
+            mH(:,i) = (Wm*rho0_m - Wp*rho0_p)/(TWO*del)
+         end
+
+         ! The matrices
+         do i = 1,3
+         do j = 1,3
+            Tdd(i,j)  = sum(wt*dd(:,i)*dd(:,j))
+            Emod(i,j) = sum(wt*(dd(:,i)-mT(:,i))*(dd(:,j)-mT(:,j)))
+            Omod(i,j) = sum(wt*(DT(:,i)-mT(:,i))*(DT(:,j)-mT(:,j)))
+            Nmod(i,j) = sum(wt*(dd(:,i)-DT(:,i))*(dd(:,j)-DT(:,j)))
+            Ehir(i,j) = sum(wt*(dd(:,i)-mH(:,i))*(dd(:,j)-mH(:,j)))
+            Ohir(i,j) = sum(wt*(DH(:,i)-mH(:,i))*(DH(:,j)-mH(:,j)))
+            Nhir(i,j) = sum(wt*(dd(:,i)-DH(:,i))*(dd(:,j)-DH(:,j)))
+         end
+         end
+
+         ! Along and perpendicular to each bond
+         do n = 1,bonds_for(a).element.dim
+            b = bonds_for(a)[n]
+            row = row + 1
+            row_a(row) = a
+            row_b(row) = b
+            e = pos0(:,b) - pos0(:,a)
+            e = e/norm2(e)
+            do i = 1,3
+            do j = 1,3
+               Pperp(i,j) = -e(i)*e(j)
+            end
+            Pperp(i,i) = Pperp(i,i) + ONE
+            end
+            bond_res(row,1)  = dot_product(e,matmul(Emod,e))/dot_product(e,matmul(Tdd,e))
+            bond_res(row,2)  = sum(Pperp*Emod)/sum(Pperp*Tdd)
+            bond_res(row,3)  = dot_product(e,matmul(Omod,e))/dot_product(e,matmul(Tdd,e))
+            bond_res(row,4)  = sum(Pperp*Omod)/sum(Pperp*Tdd)
+            bond_res(row,5)  = dot_product(e,matmul(Nmod,e))/dot_product(e,matmul(Tdd,e))
+            bond_res(row,6)  = sum(Pperp*Nmod)/sum(Pperp*Tdd)
+            bond_res(row,7)  = dot_product(e,matmul(Ehir,e))/dot_product(e,matmul(Tdd,e))
+            bond_res(row,8)  = sum(Pperp*Ehir)/sum(Pperp*Tdd)
+            bond_res(row,9)  = dot_product(e,matmul(Ohir,e))/dot_product(e,matmul(Tdd,e))
+            bond_res(row,10) = sum(Pperp*Ohir)/sum(Pperp*Tdd)
+            bond_res(row,11) = dot_product(e,matmul(Nhir,e))/dot_product(e,matmul(Tdd,e))
+            bond_res(row,12) = sum(Pperp*Nhir)/sum(Pperp*Tdd)
+         end
+
+         ! The whole atom: all directions equally, and weighted by its ADP
+         Uadp  = .atom(a).ADP_tensor
+         has_U = sum(abs(Uadp))>ZERO
+         atom_res(a,1) = (Emod(1,1)+Emod(2,2)+Emod(3,3))/(Tdd(1,1)+Tdd(2,2)+Tdd(3,3))
+         atom_res(a,2) = (Omod(1,1)+Omod(2,2)+Omod(3,3))/(Tdd(1,1)+Tdd(2,2)+Tdd(3,3))
+         atom_res(a,3) = (Nmod(1,1)+Nmod(2,2)+Nmod(3,3))/(Tdd(1,1)+Tdd(2,2)+Tdd(3,3))
+         atom_res(a,7) = (Ehir(1,1)+Ehir(2,2)+Ehir(3,3))/(Tdd(1,1)+Tdd(2,2)+Tdd(3,3))
+         atom_res(a,8) = (Ohir(1,1)+Ohir(2,2)+Ohir(3,3))/(Tdd(1,1)+Tdd(2,2)+Tdd(3,3))
+         atom_res(a,9) = (Nhir(1,1)+Nhir(2,2)+Nhir(3,3))/(Tdd(1,1)+Tdd(2,2)+Tdd(3,3))
+         if (has_U) then
+            atom_res(a,4)  = sum(Uadp*Emod)/sum(Uadp*Tdd)
+            atom_res(a,5)  = sum(Uadp*Omod)/sum(Uadp*Tdd)
+            atom_res(a,6)  = sum(Uadp*Nmod)/sum(Uadp*Tdd)
+            atom_res(a,10) = sum(Uadp*Ehir)/sum(Uadp*Tdd)
+            atom_res(a,11) = sum(Uadp*Ohir)/sum(Uadp*Tdd)
+            atom_res(a,12) = sum(Uadp*Nhir)/sum(Uadp*Tdd)
+         end
+
+      end
+
+      ! The tables
+      .put_TFVC_atom_nonrigidity_tables(stiff,row_a,row_b,bond_res,atom_res,only_H)
+
+      ! Put the wavefunction back
+      .MOs = MOs0
+      .prepare_SCF_at_new_geometry
+      .SCF
+      .make_r_density_mx
+
+      ! Clean
+      DH.destroy; DT.destroy; mH.destroy; mT.destroy; dd.destroy
+      rHp.destroy; rTp.destroy; rho0_m.destroy; rho0_p.destroy
+      rho_m.destroy; rho_p.destroy; Wm.destroy; Wp.destroy; Wc.destroy
+      ptm.destroy; ptp.destroy; wt.destroy; pt.destroy
+      D0.destroy; MOs0.destroy; pos0.destroy
+      atom_res.destroy; bond_res.destroy; row_b.destroy; row_a.destroy
+      chi0.destroy; bonds_for.destroy
+
+   end
+
+   put_TFVC_atom_nonrigidity_tables(stiffness,row_a,row_b,bond_res,atom_res,H_only)
+   ! Put the tables of put_TFVC_atom_nonrigidity: for each bond "row_a"
+   ! -> "row_b" the twelve columns of "bond_res" (eps, eps_own and eps_nb
+   ! along and perpendicular to the bond, TFVC then Hirshfeld), and for
+   ! each atom the twelve columns of "atom_res" (eps, eps_own, eps_nb over
+   ! all directions and weighted by the ADP, TFVC then Hirshfeld; -1 if
+   ! the atom was not moved or has no ADP). "H_only" says whether only
+   ! the hydrogens were moved.
+      self :: IN
+      stiffness :: INT, IN
+      row_a,row_b :: VEC{INT}, IN
+      bond_res,atom_res :: MAT{REAL}, IN
+      H_only :: BIN, IN
+
+      r,a,k,k0 :: INT
+      lab :: STR
+
+      do k0 = 0,6,6
+         if (k0==0) then; lab = "TFVC atom, wall sharpness "//trim(stiffness.to_str)
+         else;            lab = "Hirshfeld atom"
+         end
+         stdout.flush
+         stdout.text("Non-rigidity along (par) and perpendicular to (perp) each bond: "//trim(lab))
+         stdout.flush
+         stdout.text("eps the whole error of the rigid-atom model; own, the part from atom A's")
+         stdout.text("own density; nb, the part from its neighbours. Perp sums the two")
+         stdout.text("directions perpendicular to the bond.")
+         stdout.flush
+         stdout.dash(int_fields=2,real_fields=6)
+         stdout.put("A",int_width=TRUE)
+         stdout.put("B",int_width=TRUE)
+         stdout.put("eps,par")
+         stdout.put("eps,perp")
+         stdout.put("own,par")
+         stdout.put("own,perp")
+         stdout.put("nb,par")
+         stdout.put("nb,perp")
+         stdout.flush
+         stdout.dash(int_fields=2,real_fields=6)
+         do r = 1,row_a.dim
+            stdout.put(.atom(row_a(r)).label,int_width=TRUE)
+            stdout.put(.atom(row_b(r)).label,int_width=TRUE)
+            do k = 1,6
+               stdout.put(bond_res(r,k0+k),fmt="e")
+            end
+            stdout.flush
+         end
+         stdout.dash(int_fields=2,real_fields=6)
+      end
+
+      stdout.flush
+      stdout.text("Non-rigidity of each atom over all directions (all) and weighted by its")
+      stdout.text("ADP (U): TFVC atom, wall sharpness "//trim(stiffness.to_str)//", then Hirshfeld atom")
+      stdout.flush
+      stdout.dash(int_fields=1,real_fields=12)
+      stdout.put("A",int_width=TRUE)
+      stdout.put("eps,all")
+      stdout.put("own,all")
+      stdout.put("nb,all")
+      stdout.put("eps,U")
+      stdout.put("own,U")
+      stdout.put("nb,U")
+      stdout.put("H eps,all")
+      stdout.put("H own,all")
+      stdout.put("H nb,all")
+      stdout.put("H eps,U")
+      stdout.put("H own,U")
+      stdout.put("H nb,U")
+      stdout.flush
+      stdout.dash(int_fields=1,real_fields=12)
+      do a = 1,.atom.dim
+         if (H_only AND .atom(a).atomic_number/=1) cycle
+         stdout.put(.atom(a).label,int_width=TRUE)
+         do k = 1,12
+            stdout.put(atom_res(a,k),fmt="e")
+         end
+         stdout.flush
+      end
+      stdout.dash(int_fields=1,real_fields=12)
+
+   end
+
+   put_TFVC_wall_scan_files(a,b,stiffness,frac,R_AB,eps,eps_k,dNdR,eps_own,eps_nb)
    ! Write the scan of the wall between atoms "a" and "b", of sharpness
    ! "stiffness", to "wall_scan_A_B_n.gnu", and its gnuplot script to
    ! "plot_wall_scan_A_B_n.gnu". "frac" are the walls as fractions of the
    ! bond length "R_AB" from "a"; the last two are the walls at the
    ! density and the potential minima, which the script marks. "eps",
-   ! "eps_k" and "dNdR" are as put_TFVC_wall_scans makes them; eps_k is
-   ! left out if it is negative.
+   ! "eps_k", "dNdR", "eps_own" and "eps_nb" are as put_TFVC_wall_scans
+   ! makes them; eps_k is left out of the plot if it is negative.
       self      :: IN
       a,b       :: INT, IN
       stiffness :: INT, IN
       frac      :: VEC{REAL}, IN
       R_AB      :: REAL, IN
       eps,eps_k,dNdR :: VEC{REAL}, IN
+      eps_own,eps_nb :: VEC{REAL}, IN
 
       lab,datafile,plotfile,str_rho,str_V :: STR
       x_rho,x_V :: REAL
@@ -966,19 +1283,22 @@ contains
 
       n_t = frac.dim - 2
 
-      ! The data file: wall from A in Angstrom, t, eps, eps_k, dN/dR per Angstrom
+      ! The data file: wall from A in Angstrom, t, eps, eps_k, dN/dR per
+      ! Angstrom, eps_own, eps_nb
       lab = trim(.atom(a).label)//"_"//trim(.atom(b).label)//"_"//trim(stiffness.to_str)
       datafile = "wall_scan_"//trim(lab)//".gnu"
       stdout.redirect(datafile)
       stdout.text("# TFVC wall scan, atom "//trim(.atom(a).label)//" moving towards " &
                   //trim(.atom(b).label)//", wall sharpness "//trim(stiffness.to_str))
-      stdout.text("# wall from A/Angstrom, fraction t, eps, eps_k, dN/dR in e/Angstrom")
+      stdout.text("# wall from A/Angstrom, fraction t, eps, eps_k, dN/dR in e/Angstrom, eps_own, eps_nb")
       do k = 1,n_t
          stdout.put(frac(k)*R_AB*ANGSTROM_PER_BOHR)
          stdout.put(frac(k))
          stdout.put(eps(k),fmt="e")
          stdout.put(eps_k(k),fmt="e")
          stdout.put(dNdR(k)*BOHR_PER_ANGSTROM)
+         stdout.put(eps_own(k),fmt="e")
+         stdout.put(eps_nb(k),fmt="e")
          stdout.flush
       end
       stdout.revert
@@ -1080,6 +1400,60 @@ contains
       end
 
       stdout.dash(int_fields=2,real_fields=11)
+
+   end
+
+   put_TFVC_wall_share_table(stiffness,pair_a,pair_b,R_pair,own,nb,own_H,nb_H)
+   ! Put, for each ordered pair "pair_a" -> "pair_b" of bond length
+   ! "R_pair", the two parts of eps for walls of sharpness "stiffness":
+   ! atom A's own non-rigidity "own" and the share of its neighbours "nb",
+   ! with the wall at the density minimum (column 1) and at the potential
+   ! minimum (column 2), and the same for the Hirshfeld atom, "own_H" and
+   ! "nb_H".
+      self :: IN
+      stiffness :: INT, IN
+      pair_a,pair_b :: VEC{INT}, IN
+      R_pair :: VEC{REAL}, IN
+      own,nb :: MAT{REAL}, IN
+      own_H,nb_H :: VEC{REAL}, IN
+
+      p :: INT
+
+      stdout.flush
+      stdout.text("TFVC wall scans, wall sharpness "//trim(stiffness.to_str)//": the two parts of eps")
+      stdout.flush
+      stdout.text("eps_own = int |D - m|^2 / int |d|^2, D the change of atom A's own density")
+      stdout.text("eps_nb  = int |d - D|^2 / int |d|^2, the share of its neighbours")
+      stdout.text("At the walls at the density (rho) and potential (V) minima, and for the")
+      stdout.text("Hirshfeld atom (H)")
+      stdout.flush
+      stdout.dash(int_fields=2,real_fields=7)
+      stdout.put("A",int_width=TRUE)
+      stdout.put("B",int_width=TRUE)
+      stdout.put("R(A-B)")
+      stdout.put("own,rho")
+      stdout.put("nb,rho")
+      stdout.put("own,V")
+      stdout.put("nb,V")
+      stdout.put("own,H")
+      stdout.put("nb,H")
+      stdout.flush
+      stdout.dash(int_fields=2,real_fields=7)
+
+      do p = 1,pair_a.dim
+         stdout.put(.atom(pair_a(p)).label,int_width=TRUE)
+         stdout.put(.atom(pair_b(p)).label,int_width=TRUE)
+         stdout.put(R_pair(p)*ANGSTROM_PER_BOHR)
+         stdout.put(own(p,1),fmt="e")
+         stdout.put(nb(p,1),fmt="e")
+         stdout.put(own(p,2),fmt="e")
+         stdout.put(nb(p,2),fmt="e")
+         stdout.put(own_H(p),fmt="e")
+         stdout.put(nb_H(p),fmt="e")
+         stdout.flush
+      end
+
+      stdout.dash(int_fields=2,real_fields=7)
 
    end
 
