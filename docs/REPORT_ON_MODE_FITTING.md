@@ -1167,13 +1167,13 @@ shapes, which its authors give as the likely reason its fit falls short of free 
 - T, L and S reported at the centre of reaction as well as at the centre of mass.
 - An ORCA Hessian reader.
 - One TLS group per fragment only; no segmented (attached-group) TLS.
-- Targets for Σ, and $`U^{\rm high}`$, from a periodic force field. The Γ-point modes of a crystal
-  calculation, as used by NoMoRe (§7), give the covariance of one molecule's coordinates with its
-  coupling to the neighbours, where the restraints now hold the cross terms toward 0 (§2.4).
-- Correlation targets from a Hessian that includes the surroundings. A cluster or crystal Hessian
-  projected onto $`(\mathbf{t}, \boldsymbol\lambda, Q_1, \dots, Q_K)`$ gives a full harmonic $`\Sigma^0`$, through (6) as a function
-  of that matrix. Its off-diagonal elements would replace the target 0 of the cross-term restraint
-  (§2.4), and the width $`f_\rho`$ could come from how much they change from one environment to another.
+- Targets for Σ, and $`U^{\rm high}`$, from a force field that includes the surroundings: a cluster
+  Hessian, or the Γ-point modes of a periodic calculation as used by NoMoRe (§7). The covariance
+  of all the atoms follows by (6) and (7); its block for one molecule, expressed in the coordinates
+  $`(\mathbf{t}, \boldsymbol\lambda, Q_1, \dots, Q_K)`$, gives a full harmonic $`\Sigma^0`$. Restricting the covariance, not the Hessian,
+  keeps the neighbours moving. The off-diagonal elements of $`\Sigma^0`$ would replace the target 0 of the
+  cross-term restraint (§2.4), and the width $`f_\rho`$ could come from how much they change from one
+  environment to another.
 
 **Anharmonic motion.** In a crystal the soft modes are anharmonic, and this matters most for
 their amplitudes. Where the potential flattens away from the minimum, a mode's amplitude is
