@@ -234,20 +234,34 @@ no mode is in both terms of (10) or in neither. The cutoff is compared with the 
 **The implied frequency** of a refined $`a_k`$ is the $`\omega`$ for which (6) gives $`a_k`$. It says what
 frequency the refined amplitude corresponds to, and is printed beside it.
 
-**A soft mode can repeat the rigid-body motion.** Only the pattern $`\mathbf{d}_{ik}\mathbf{d}_{ik}^{\mathsf T}`$ over the
-atoms reaches the data. The pattern is a square, so it has the full symmetry of the molecule
-whatever the symmetry of the mode: two modes of different symmetry are different motions, but
-their patterns can still be linearly dependent. If a mode's pattern is a combination of the
-rigid-body patterns and those of the other soft modes, the data cannot tell them apart, and the
-mode adds no parameter. Tonto finds such a direction as it finds $`\mathrm{tr}\, S`$ (§1.4), and
-drops it.
+**A soft mode's ADP pattern can repeat the rigid-body patterns.** The Eckart–Sayvetz conditions
+(§1.5) make every internal mode orthogonal to the six rigid-body motions, so as a motion no soft
+mode repeats a translation or a rotation. The data, however, do not see the motions. They see
+only the mean-square displacements $`U_i`$, to which soft mode $`k`$ contributes the pattern
+$`a_k\,\mathbf{d}_{ik}\mathbf{d}_{ik}^{\mathsf T}`$ over the atoms, and the rigid-body motion the patterns of (4). These
+patterns are quadratic in the displacements, and orthogonal displacements can have linearly
+dependent squares. One atom moving in a plane shows this. With $`\hat{\mathbf x}`$ and $`\hat{\mathbf y}`$ the two
+axes, and $`\mathbf{e}_\pm = (\hat{\mathbf x} \pm \hat{\mathbf y})/\sqrt2`$ the two diagonals,
+
+```math
+\mathbf{e}_+\mathbf{e}_+^{\mathsf T} + \mathbf{e}_-\mathbf{e}_-^{\mathsf T} = \hat{\mathbf x}\hat{\mathbf x}^{\mathsf T} + \hat{\mathbf y}\hat{\mathbf y}^{\mathsf T} :
+```
+
+four different motions, but only three numbers in $`U`$, so their four patterns are linearly
+dependent. Symmetry does not prevent this either. A square does not change when the mode changes
+sign, so a pattern has the full symmetry of the molecule even when the mode does not, and two
+modes of different symmetry can have dependent patterns. If a soft mode's pattern is a
+combination of the rigid-body patterns and those of the other soft modes, the data cannot tell
+them apart, and the mode adds no parameter. Tonto finds such a direction as it finds
+$`\mathrm{tr}\, S`$ (§1.4), and drops it.
 
 Urea, a planar molecule, shows this. An out-of-plane motion moves every atom along the normal to
 the plane, so it changes one number for each atom, the out-of-plane element of $`U_i`$. Urea has
 five unique atoms, so there are five such numbers. Six patterns act on them: the out-of-plane
 translation, the libration about each of the two in-plane axes, the coupling of that translation
 with the libration of its symmetry, and the two NH₂ wags. Six patterns in five numbers are
-linearly dependent, so the two wags add one parameter between them, not two.
+linearly dependent, so the two wags add one parameter between them, not two, although as motions
+they are orthogonal to the rigid-body motion and to each other.
 
 ### 1.8 Correlations, and keeping Σ positive
 
