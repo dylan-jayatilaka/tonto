@@ -665,6 +665,8 @@ New: one TLS-only HAR and one TLS+modes HAR with a committed Hessian file, bless
 - Several molecules in the asymmetric unit: one Σ each, with the Hessian of each, or of the whole
   asymmetric unit.
 - Whether the harmonic frequency scale factor belongs here or in the user's Hessian program.
+- Near-dependent soft-mode patterns, and how to remove them exactly by finding rigid groups in the
+  Hessian: §10.
 
 
 ## 8. Record of the discussion (2026-10-02/03)
@@ -763,6 +765,21 @@ eigenvalue filter. §3.8 and §4 state what the code does.
 - S. C. Capelli et al., *IUCrJ* **1**, 361 (2014). Gly-L-ala, X-ray HAR at six temperatures.
 - S. F. Parker and P. I. Haris, *Spectroscopy* **22**, 297 (2008). INS, IR and Raman of amino
   acids and dipeptides, Gly-Ala among them (abstract only seen).
+- H. B. Bürgi, *Acta Cryst.* **B45**, 383 (1989). Internal translational oscillation (shift) of
+  attached rigid groups; its indeterminacy; ΔU along bonds.
+- V. Schomaker and K. N. Trueblood, *Acta Cryst.* **B54**, 507 (1998). Correlation of internal
+  torsion with overall motion; six determinable parameters per group.
+- J. D. Dunitz and D. N. J. White, *Acta Cryst.* **A29**, 93 (1973). The one-parameter torsion model.
+- C. K. Johnson, in *Thermal Neutron Diffraction*, ed. B. T. M. Willis (1970), p. 132.
+  Segmented rigid bodies.
+- F. L. Hirshfeld, *Acta Cryst.* **A32**, 239 (1976). The rigid-bond test.
+- P. Durand, G. Trinquier and Y.-H. Sanejouand, *Biopolymers* **34**, 759 (1994); F. Tama,
+  F. X. Gadea, O. Marques and Y.-H. Sanejouand, *Proteins* **41**, 1 (2000). Normal modes from the
+  Hessian projected onto rigid blocks.
+- J. Painter and E. A. Merritt, *Acta Cryst.* **D62**, 439 (2006). Dividing a protein into TLS
+  groups from the data.
+- L. J. Bourhis, O. V. Dolomanov, R. J. Gildea, J. A. K. Howard and H. Puschmann, *Acta Cryst.*
+  **A71**, 59 (2015). Olex2's constraints and restraints.
 
 ### 2026-10-13: the cutoff alone says which soft modes are refined (Dylan)
 
@@ -783,3 +800,280 @@ refined as before and the fifth is a stiff mode. Their numbers change a little f
 so their references are to be blessed again as a real change, not only for new printed tables.
 With no soft modes refined nothing changes: urea def2-SVP `tc-tls` GoF 3.6578, and the other
 three TLS tests give the numbers they gave before.
+
+
+## 10. Rigid groups found from the Hessian, with exact removal of what the ADPs cannot see
+
+**The aim.** Today each soft mode enters as its Hessian pattern, and the pattern moves every atom.
+When two patterns are nearly dependent, the result is a large esd and a strong correlation, not
+an exact null direction that can be removed. Bürgi (1989) and Schomaker and Trueblood (1998) avoid
+this by hand. They split the molecule into rigid groups and give each group one physically chosen
+motion relative to the rest. Their indeterminacies are then exact and can be counted in advance.
+This section generalises their construction. The groups and their relative motions are found
+from the Hessian at hand, in a hierarchy, and the indeterminacies are removed exactly, like the
+symmetry coordinates of step 0.
+
+### 10.1 Background: attached rigid groups
+
+A molecule is split into a main rigid body (MAIN) and one or more attached rigid groups (ARGs).
+Let $`\mathbf{r}_i`$ be the position of atom $`i`$ from an origin O, and let $`\mathbf{t}`$ and $`\boldsymbol{\lambda}`$ be the
+translation and the libration (rotation) vector of the whole molecule, as in §3.1. An atom of MAIN
+moves by
+
+```math
+\mathbf{u}_i = \mathbf{t} + \boldsymbol{\lambda}\times\mathbf{r}_i . \qquad (10.1)
+```
+
+An atom of an ARG moves by that plus a motion of its group relative to MAIN. The group's motion is
+fixed in direction and has one random amplitude. Let $`\mathbf{a}`$ be a unit vector chosen along the
+bond joining the group to MAIN, and $`\mathbf{P}`$ a point on that bond, measured from O.
+
+- **Internal shift** (Bürgi): the group slides along $`\mathbf{a}`$ by a random distance $`\tau`$, every atom
+  of the group by the same amount. A ligand moving in and out along its metal–ligand bond is the
+  example.
+- **Internal torsion** (Schomaker and Trueblood): the group turns about the axis through $`\mathbf{P}`$
+  along $`\mathbf{a}`$ by a random angle $`\varphi`$.
+
+So for an atom of the group
+
+```math
+\mathbf{u}_i = \mathbf{t} + \boldsymbol{\lambda}\times\mathbf{r}_i + \tau\,\mathbf{a}
+\quad\text{(shift)}, \qquad
+\mathbf{u}_i = \mathbf{t} + \boldsymbol{\lambda}\times\mathbf{r}_i + \varphi\,\mathbf{a}\times(\mathbf{r}_i - \mathbf{P})
+\quad\text{(torsion)} . \qquad (10.2)
+```
+
+The group's atoms, $`\mathbf{a}`$ and $`\mathbf{P}`$ are fixed by the structure and the modeller's choice. The
+refined quantities are second moments. Besides T, L and S, each group adds seven of them. For a
+torsion they are $`\langle\varphi^2\rangle`$, the three components of $`\langle\varphi\boldsymbol{\lambda}\rangle`$ and the three of
+$`\langle\varphi\mathbf{t}\rangle`$. For a shift, $`\varphi`$ is replaced by $`\tau`$.
+
+In the notation of §2 the group's amplitude is one more generalised coordinate. Its column of
+$`B_i`$ is $`\mathbf{a}`$ (shift) or $`\mathbf{a}\times(\mathbf{r}_i - \mathbf{P})`$ (torsion) for an atom of the group,
+and zero for an atom of MAIN. The seven moments are one diagonal element of $`\Sigma`$ and the six
+elements coupling it to $`\mathbf{t}`$ and $`\boldsymbol{\lambda}`$. They are the $`a_k`$, $`C_t`$ and $`C_\lambda`$ of
+the soft modes, for a pattern chosen by hand.
+
+**Only six of the seven can be found.** Take the torsion, with $`\lambda_\parallel = \boldsymbol{\lambda}\cdot\mathbf{a}`$
+the part of the libration along the axis. Write $`\mathbf{R}_i = \mathbf{r}_i - \mathbf{P}`$, and
+$`\mathbf{t}^* = \mathbf{t} + \boldsymbol{\lambda}\times\mathbf{P}`$ for the displacement of the point $`\mathbf{P}`$. Then (10.2) becomes
+
+```math
+\mathbf{u}_i = \mathbf{t}^* + \boldsymbol{\Lambda}\times\mathbf{R}_i, \qquad
+\boldsymbol{\Lambda} = \boldsymbol{\lambda} + \varphi\,\mathbf{a} . \qquad (10.3)
+```
+
+This is (10.1) for a rigid body with its own translation $`\mathbf{t}^*`$ and libration $`\boldsymbol{\Lambda}`$.
+The group's atoms see only these. Along the axis, the group's total rotation is
+$`\Lambda_\parallel = \lambda_\parallel + \varphi`$, and the ADPs give
+
+```math
+\langle\Lambda_\parallel^2\rangle = \langle\lambda_\parallel^2\rangle + 2\langle\varphi\lambda_\parallel\rangle + \langle\varphi^2\rangle . \qquad (10.4)
+```
+
+MAIN fixes L, and with it $`\langle\lambda_\parallel^2\rangle`$. That leaves only the sum
+$`\langle\varphi^2\rangle + 2\langle\varphi\lambda_\parallel\rangle`$. Schomaker and Trueblood set $`\langle\varphi\lambda_\parallel\rangle = 0`$.
+For the shift the sum is $`\langle\tau^2\rangle + 2\langle t_\parallel\tau\rangle`$, where $`t_\parallel = \mathbf{t}\cdot\mathbf{a}`$.
+Groups with special geometry lose more:
+
+- a one-atom group with a shift loses its couplings to $`\boldsymbol{\lambda}`$, because the origin can be put on
+  the atom;
+- a two-atom or collinear group loses more;
+- a torsion axis on a molecular symmetry element leaves three parameters or fewer.
+
+Bürgi notes that no general rule for these cases is known. Each kind of group has to be analysed
+on its own.
+
+These losses are **exact**. They hold for any data, because they come from identities between the
+columns of $`B_i`$. An exact null direction can be removed as a constraint, as tr S is (§3.8).
+A Hessian mode moves every atom a little, so the same identity holds only approximately. The
+direction is then merely poorly determined: a large esd, or a frozen parameter if a filter
+catches it. That is the problem this section removes.
+
+**The rigid-bond test.** Bürgi's eq. (28) gives the difference of the mean-square displacements
+of two bonded atoms along their bond, $`\Delta U`$, for an internal shift. $`\Delta U`$ comes out as
+$`\langle\tau^2\rangle + 2\langle t_\parallel\tau\rangle`$ plus terms that vanish when the origin is on the bond line. So
+Hirshfeld's rigid-bond test measures exactly the combination the data can determine. The stiff
+part of each stretch is already in $`U^{\rm high}`$. A restraint toward the Hessian sets only the split
+that the data cannot see.
+
+### 10.2 Rigidity judged against the soft modes only
+
+The stiff modes are held fixed, in $`U^{\rm high}`$, and no refined parameter touches them. So whether
+a group deforms in a stiff mode does not matter. A set of atoms G counts as rigid when **the soft
+modes**, the ones that are refined, move it as a rigid body.
+
+Let $`\mathbf{d}_{ik}`$ be the displacement of atom $`i`$ in soft mode $`k`$ per unit amplitude (§3.2), and
+$`a_k^0`$ the mode's harmonic mean-square amplitude, eq. (3). For a set G of $`n_G`$ atoms, let
+$`\mathbf{d}_k^G`$ be the $`3n_G`$-vector of the mode's displacements on those atoms. Let $`R_G`$ be the
+$`3n_G\times 6`$ matrix whose rows for atom $`i`$ are $`[\,1\mid A_i\,]`$, with $`A_i`$ the cross-product matrix
+of §3.1, so that $`R_G\,(\boldsymbol{\tau},\boldsymbol{\theta})`$ is the rigid displacement $`\boldsymbol{\tau} + \boldsymbol{\theta}\times\mathbf{r}_i`$ of
+every atom of G. The projector onto rigid motions of G is
+
+```math
+\Pi_G = R_G\,(R_G^{\mathsf T} R_G)^{-1} R_G^{\mathsf T} , \qquad (10.5)
+```
+
+and the **non-rigidity** of G is the mean-square motion within G that the soft modes cause and a
+rigid body cannot follow:
+
+```math
+\rho(G) = \sum_{k\,\in\,\rm soft} a_k^0\, \bigl|(1 - \Pi_G)\,\mathbf{d}_k^G\bigr|^2 . \qquad (10.6)
+```
+
+$`R_G`$ has rank 6 for three or more atoms not on a line, and rank 5 for two atoms or a line. There
+the inverse in (10.5) is a pseudo-inverse. The fit is unweighted, because ADPs are unweighted
+displacements. $`\rho`$ is in Å², the units of an ADP.
+
+**For two atoms, (10.6) is the rigid-bond test.** The rigid motions of a pair include everything
+except a change in its length. So with $`\mathbf{e}_{ij}`$ the unit vector along the pair,
+
+```math
+\rho(\{i,j\}) = \tfrac12 \sum_{k\,\in\,\rm soft} a_k^0\,\bigl[(\mathbf{d}_{ik} - \mathbf{d}_{jk})\cdot\mathbf{e}_{ij}\bigr]^2
+= \tfrac12\,\Delta U_{ij}^{\rm soft} , \qquad (10.7)
+```
+
+half of Hirshfeld's $`\Delta U`$ from the soft modes alone. Equation (10.6) is the same test for a
+group of any size.
+
+**The groups.** Grow them by merging, starting with every atom in a group of its own ($`\rho = 0`$). At
+each step merge the two **bonded** groups A and B whose union adds least non-rigidity,
+$`\rho(A\cup B) - \rho(A) - \rho(B)`$, and record that value as the height of the merge. Only bonded
+groups are merged, so every group is a connected piece of the molecule. The record is a tree
+(dendrogram) whose leaves are atoms and whose root is the whole molecule. Cut it where the height
+first exceeds a tolerance $`\varepsilon`$ per atom. The natural scale for $`\varepsilon`$ is the precision of an
+ADP, about $`10^{-4}`$ Å², which is also the scale of Hirshfeld's criterion.
+
+**The cutoff gives the hierarchy.** The soft set grows as $`\omega_c`$ rises. With no soft modes every
+$`\rho`$ is zero, the whole molecule is one group, and the model is TLS. Each mode that comes in below
+$`\omega_c`$ splits off the groups it moves relative to each other: first a methyl, say, then a phenyl
+ring, then the methyl from the ring. So the tree, and the cut through it, follow the one parameter
+already in the model.
+
+### 10.3 The relative motions, from the Hessian projected onto the groups
+
+Bürgi and Schomaker and Trueblood chose each group's relative motion by hand. Here the Hessian
+chooses. With $`g`$ groups, let $`\mathcal{R}`$ be the $`3N\times 6g`$ matrix whose block for group G is
+$`R_G`$ on the rows of G's atoms and zero elsewhere. Then $`\mathcal{R}\,\mathbf{c}`$ is the displacement of
+every atom when group G moves rigidly by $`(\boldsymbol{\tau}_G,\boldsymbol{\theta}_G)`$, these being the six components
+of $`\mathbf{c}`$ for G. Project the Cartesian Hessian $`H`$ and the mass matrix $`M`$ onto these
+coordinates and solve the small eigenproblem
+
+```math
+H_g = \mathcal{R}^{\mathsf T} H\, \mathcal{R}, \qquad
+M_g = \mathcal{R}^{\mathsf T} M\, \mathcal{R}, \qquad
+H_g\,\mathbf{c}_k = \omega_k^2\, M_g\,\mathbf{c}_k . \qquad (10.8)
+```
+
+This is the rotation–translation-block method of protein normal-mode analysis (Durand, Trinquier
+and Sanejouand, 1994; Tama et al., 2000). For an isolated molecule six of its modes are the
+overall translation and rotation, at zero frequency. The others below $`\omega_c`$ are the soft motions
+of the groups relative to each other. Each gives every group a rigid displacement, so its pattern
+on atom $`i`$ of group G is
+
+```math
+\mathbf{d}_{ik} = \boldsymbol{\tau}_{Gk} + \boldsymbol{\theta}_{Gk}\times\mathbf{r}_i , \qquad (10.9)
+```
+
+exactly rigid on each group by construction.
+
+**Reading a relative motion: the screw axis.** Take a group and its parent in the tree, and their
+relative rigid displacement in mode $`k`$, $`(\boldsymbol{\tau}_{\rm rel},\boldsymbol{\theta}_{\rm rel})`$. By Chasles' theorem,
+any small rigid displacement is a rotation about some axis plus a translation along that axis.
+The axis is along $`\boldsymbol{\theta}_{\rm rel}`$ and passes through the point
+
+```math
+\mathbf{p} = \frac{\boldsymbol{\theta}_{\rm rel}\times\boldsymbol{\tau}_{\rm rel}}{|\boldsymbol{\theta}_{\rm rel}|^2} , \qquad
+h = \frac{\boldsymbol{\theta}_{\rm rel}\cdot\boldsymbol{\tau}_{\rm rel}}{|\boldsymbol{\theta}_{\rm rel}|^2} , \qquad (10.10)
+```
+
+where $`h`$, the pitch, is the translation along the axis per unit rotation. This classifies each
+relative motion:
+
+- **a torsion** (Schomaker and Trueblood) has its axis on the bond and zero pitch;
+- **a shift** (Bürgi) has $`\boldsymbol{\theta}_{\rm rel} = 0`$: a pure translation, along the bond;
+- **a hinge or wag** has its axis through the joint atom, across the bond;
+- anything else is a general screw, which neither paper treats.
+
+Printing $`\mathbf{p}`$, the direction of the axis and $`h`$ for each soft relative motion gives the
+chemist's description of it, and is the check that the method recovers Bürgi's choices where
+they are obvious.
+
+**What is left over.** The part of each original soft mode that is not rigid on its groups,
+$`(1 - \Pi)\,\mathbf{d}_k`$, is small by the choice of $`\varepsilon`$. It is put into $`U^{\rm high}`$ at its harmonic
+amplitude, so that, as now, no motion is in both terms of the model or in neither.
+
+### 10.4 Exact removal of the indeterminacies
+
+The ADPs see $`\Sigma`$ only through the linear map $`\Sigma \mapsto \{U_i = B_i\Sigma B_i^{\mathsf T}\}`$. A direction
+$`\Sigma'`$ that this map sends to zero for every atom is invisible to every data set. With rigid
+patterns (10.9), each such direction comes from an identity among the columns of $`B_i`$, like (10.3).
+The map's singular values are then either zero to rounding error or of the order of the others,
+with nothing in between. The null space can be found with a cut set by rounding error, about
+$`10^{-10}`$ relative, not by the data. It is removed by taking a basis of the rest as the columns of J,
+the same construction as the symmetry coordinates of step 0. The two combine: site symmetry first,
+then this null space within the symmetric subspace.
+
+The count of removed directions can be checked against §10.1. A torsion loses one, a shift loses
+one, and a one-atom or collinear group loses the number Bürgi gives.
+
+Near-null directions can still come from the geometry itself: a group that is almost collinear,
+or a joint that is almost on a mirror plane. Those are real, not artefacts of the patterns. The
+remedy is to merge the group into its parent (move up the tree), not to filter it.
+
+### 10.5 Restraint targets from the projected Hessian
+
+The eigenproblem (10.8) gives the harmonic covariance of the group coordinates. With $`\mathbf{c}_k`$
+normalised so that $`\mathbf{c}_k^{\mathsf T} M_g\,\mathbf{c}_l = \delta_{kl}`$, and $`\langle Q_k^2\rangle`$ from eq. (3),
+
+```math
+\Sigma^0_g = \sum_{k\,\in\,\rm soft} \langle Q_k^2\rangle\, \mathbf{c}_k\,\mathbf{c}_k^{\mathsf T} . \qquad (10.11)
+```
+
+$`\Sigma^0_g`$ gives a target for every element of the internal block of $`\Sigma`$, correlations
+included. The correlations are then held toward the Hessian's values instead of toward zero
+(§3.8). Where the data determine a quantity, the data decide it. Where they do not, the
+indeterminate splits included, the Hessian decides, and the output says so.
+
+**Limit.** An isolated-molecule Hessian has no crystal around the molecule. Its overall
+translation and rotation cost no energy, so it says nothing about how the internal motion couples
+to them: no target for $`C_t`$ and $`C_\lambda`$. Targets for those need a Hessian with the
+neighbours present: the cluster Hessians already in use, the J-embedding work, or the
+CrystalExplorer interaction energy as a cheap crystal field (Dylan's suggestion to Bürgi).
+
+### 10.6 Plan
+
+Each step changes nothing for an input that does not ask for it.
+
+| step | what | check |
+|---|---|---|
+| 1 | Compute $`\rho`$ (10.6) and the tree; print the merge heights and the groups at the cut. No change to the refinement. | Algebraic: for every bonded pair, (10.7) equals half of $`\Delta U^{\rm soft}`$ computed directly. Chemical: urea and a molecule with a methyl group give the groups a chemist would choose. |
+| 2 | Solve (10.8) and print each soft relative motion as a screw (10.10). | A methyl torsion comes out with its axis on the C–C bond and pitch near zero. |
+| 3 | Refine with the rigid patterns (10.9) in place of the Hessian patterns, the rest going into $`U^{\rm high}`$. | With every atom its own group the patterns are the Hessian's, and the result equals today's to the printed digit. With one group the result equals TLS only. |
+| 4 | Exact null-space removal (10.4), combined with site symmetry. | A clear gap in the singular values. The counts agree with §10.1. Urea's two wags give one parameter, now as an exact null direction. |
+| 5 | Targets (10.11) for the internal block of $`\Sigma`$. | $`p_{\rm eff}`$, GoF and the Hamilton test against today's model; ADPs against neutron for the molecules of the X-ray and neutron set that have methyl or nitro groups. |
+
+Possible keywords: `rigid_groups= auto` (the tree, cut at the tolerance) or an explicit list of
+atom groups, and `rigid_group_tolerance=` for $`\varepsilon`$.
+
+**Open questions.**
+
+- The tolerance $`\varepsilon`$, and whether it should be per atom or per group.
+- Whether a group of one or two atoms should always be merged into its parent. Such groups carry
+  most of the exact losses of §10.1.
+- An unweighted rigid fit (10.5), as here, or one weighted by the expected precision of each
+  atom's ADP (hydrogens worse).
+- Whether the tree should come from the soft set at one $`\omega_c`$, or from the order in which the
+  groups split as $`\omega_c`$ rises.
+- A Hessian with the crystal present (§10.5), for the $`C_t`$ and $`C_\lambda`$ targets.
+
+### 10.7 Discussion of 2026-11-30 (Dylan)
+
+Prompted by Bürgi's questions on ADP_I (his email of 2026-11-20) and his two papers. Dylan's
+points: the information in a failed rigid-bond test is already in the data, and the restraint to
+the model Hessian uses what it can. The large esds and correlations that come from nearly
+dependent patterns are why Tonto moved from eigenvalue filtering to exactly removed symmetry
+coordinates, in the spirit of Bourhis et al. (2015). The way forward is to find more or less rigid
+entities in the model Hessian, preferably in a hierarchy, and remove the indeterminacies exactly.
+Bürgi's hand-built, physically motivated construction points the way, and it should generalise
+from the Hessian at hand. §10.2–10.6 are the proposal. Nothing is implemented yet.
