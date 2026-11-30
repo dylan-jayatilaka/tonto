@@ -1814,6 +1814,7 @@ contains
       case ("escalate_eri_accuracy=       "); .read_escalate_ERI_accuracy
 
       case ("external_density_command=    "); .read_external_density_command
+      case ("frozen_cluster_charges=      "); .read_frozen_cluster_charges
       case ("guess_output=                "); .read_guess_output
 
       case ("initial_atomic_states=       "); .read_initial_atomic_states
@@ -2073,6 +2074,18 @@ contains
       self :: INOUT
 
       stdin.read(.external_density_command)
+
+   end
+
+   read_frozen_cluster_charges
+   ! Read the name of a file of cluster charges, written by an earlier job
+   ! with "save_cluster_charges= TRUE" (see put_frozen_cluster_charges).
+   ! The charges and their positions are used unchanged, whatever the
+   ! molecule's geometry or density; they switch the cluster charges on.
+      self :: INOUT
+
+      stdin.read(.frozen_cluster_charges)
+      .using_cluster_charges = TRUE
 
    end
 
@@ -3987,6 +4000,65 @@ contains
 
       ! Change back
       stdout.revert
+
+   end
+
+   put_frozen_cluster_charges(name)
+   ! Write the cluster charges to file "name" in full precision, for a later
+   ! job to read with "frozen_cluster_charges=": the number of charges, then
+   ! for each the charge and its position in bohr.
+      self :: IN
+      name :: STR, IN
+
+   ENSURE(.cluster_charges.allocated,"no cluster_charge array")
+   ENSURE(.cluster_charge_positions.allocated,"no cluster_charge_positions array")
+
+      q :: INT
+
+      stdout.redirect(name)
+      stdout.text(trim(.cluster_charges.dim.to_str))
+      do q = 1,.cluster_charges.dim
+         stdout.put(.cluster_charges(q),fmt="e",width=26,precision=16)
+         stdout.put(.cluster_charge_positions(1,q),fmt="e",width=26,precision=16)
+         stdout.put(.cluster_charge_positions(2,q),fmt="e",width=26,precision=16)
+         stdout.put(.cluster_charge_positions(3,q),fmt="e",width=26,precision=16)
+         stdout.flush
+      end
+      stdout.revert
+
+   end
+
+   read_frozen_cluster_charges_file :: leaky
+   ! Read the cluster charges and their positions from the file named by
+   ! "frozen_cluster_charges", as written by put_frozen_cluster_charges.
+      self :: INOUT
+
+   ENSURE(.frozen_cluster_charges/=" ","no frozen cluster charges file")
+
+      in :: TEXTFILE@
+      v :: VEC{REAL}@
+      n,q :: INT
+
+      ! Read the count, then charge and position for each
+      in.create(.frozen_cluster_charges)
+      DIE_IF(NOT in.exists,"no frozen cluster charges file "//trim(.frozen_cluster_charges))
+      in.open_for("read")
+      in.read(n)
+      v.create(4*n)
+      in.read(v)
+      in.close
+      in.destroy
+
+      ! Store them
+      .cluster_charges.destroy
+      .cluster_charge_positions.destroy
+      .cluster_charges.create(n)
+      .cluster_charge_positions.create(3,n)
+      do q = 1,n
+         .cluster_charges(q) = v(4*q-3)
+         .cluster_charge_positions(:,q) = v(4*q-2:4*q)
+      end
+      v.destroy
 
    end
 
