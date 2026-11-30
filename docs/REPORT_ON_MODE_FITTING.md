@@ -304,6 +304,9 @@ zero, TLS+St+So+Co, (11), is TLS+St+So, (10); with $`K = 0`$ as well, it is TLS+
 | TLS+St+So | (10) | $`K`$ soft modes, uncorrelated | and $`a_1 \dots a_K`$ |
 | TLS+St+So+Co | (11) | correlations of the soft modes with the rigid-body motion and with each other | and $`C_t`$, $`C_\lambda`$, $`\Sigma_Q`$ off-diagonal |
 
+In these names, normal-mode refinement (NoMoRe, §7) is St+So applied to the Γ-point modes of the whole
+crystal cell, with no TLS term and no refined correlations.
+
 **The correlation coefficient** of coordinates $`p`$ and $`q`$ is
 $`\rho_{pq} = \Sigma_{pq} / (\Sigma_{pp}\Sigma_{qq})^{1/2}`$, between −1 and 1. The cross terms are
 restrained toward zero through it (§2.4).
