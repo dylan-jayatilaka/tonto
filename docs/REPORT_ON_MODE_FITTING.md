@@ -416,8 +416,34 @@ $`\rho = 1`$. It pulls smoothly toward 0, more strongly the larger $`\rho`$; the
 term is small, which is what "weak" means. Whether it matters depends on how well the data fix
 $`\rho`$. If they give $`\rho`$ with an esd of 0.06, moving it 0.1 away from the data's value costs
 $`(0.1/0.06)^2 \approx 2.8`$ in $`\chi^2`$, against about 0.2 gained in the restraint, so the data decide.
-Only a correlation the data barely determine is held near 0. The value 0.5 is a choice; §5 shows
-how the results depend on it.
+Only a correlation the data barely determine is held near 0.
+
+**What a correlation means.** A cross term measures a coupling between two motions. Take one
+libration coordinate $`\lambda`$ and one soft mode $`Q`$. Let $`H_\lambda`$ and $`\omega^2`$ be their
+force constants in the crystal, and $`h`$ the force constant that couples them, so that the
+potential energy is $`\tfrac12 (H_\lambda \lambda^2 + 2h\,\lambda Q + \omega^2 Q^2)`$. In the classical limit
+the covariance is $`k_B\Theta`$ times the inverse of this $`2\times2`$ force-constant matrix, and
+
+```math
+\rho = -\,\frac{h}{\sqrt{H_\lambda\, \omega^2}} . \qquad (15)
+```
+
+So $`\rho`$ is the coupling force constant measured against the geometric mean of the two force
+constants. $`|\rho| < 1`$ is the condition that the coupled force-constant matrix is positive
+definite, that is, that the structure is stable. The Hessian of an isolated molecule has $`h = 0`$
+for every pair: its normal modes are independent, and the Eckart–Sayvetz conditions (§1.5)
+separate them from the overall translation and rotation. A correlation therefore comes from what
+that Hessian leaves out: the crystal around the molecule, anharmonicity, and errors in the
+calculated mode shapes. This is why 0 is the target.
+
+**Why 0.5.** The restraint is a Gaussian distribution for $`\rho_{pq}`$, centred on 0 with
+standard deviation $`f_\rho`$. The only physical bound on $`\rho`$ is $`|\rho| \le 1`$. A uniform
+distribution on $`[-1, 1]`$ has standard deviation $`1/\sqrt3 \approx 0.58`$, and with $`f_\rho = 0.5`$ about
+95% of the Gaussian lies within $`\pm 1`$. So 0.5 says no more than "any physically allowed value".
+It stops a correlation the data do not determine from drifting to an unphysical value, and says
+nothing about how large the coupling is. §5 shows that the urea results do not depend on it. A
+Hessian that includes the molecule's surroundings would give nonzero targets $`\rho^0_{pq}`$ from (15),
+with physical content; Tonto does not do this yet (§7).
 
 **How the restraints stay linear.** The restraint is on $`\Sigma_{pq}`$, which is linear in the parameters,
 not on $`\rho_{pq}`$, which is not. Its uncertainty $`\sigma_{pq}`$ uses the scales $`c_p`$ and $`c_q`$ of the current Σ, and these are
@@ -476,7 +502,7 @@ The ratio of their weighted R factors is $`\mathcal R = (\chi^2_a / \chi^2_b)^{1
 significantly better, at significance level $`\alpha`$, when
 
 ```math
-\mathcal R > \left[ 1 + \frac{k}{n - p_b}\, F_{k,\, n-p_b,\, \alpha} \right]^{1/2} , \qquad (15)
+\mathcal R > \left[ 1 + \frac{k}{n - p_b}\, F_{k,\, n-p_b,\, \alpha} \right]^{1/2} , \qquad (16)
 ```
 
 with $`F_{k,\,n-p_b,\,\alpha}`$ the point of the F distribution exceeded with probability $`\alpha`$.
@@ -671,7 +697,7 @@ hydrogens' U_iso.
   two differ by less than 0.07.
 - **The stiff modes always help:** TLS + U^high has a lower GoF than TLS alone in all four
   basis and partition pairs.
-- **Free ADPs fit significantly better than TLS + U^high** in all four. The Hamilton ratios (15)
+- **Free ADPs fit significantly better than TLS + U^high** in all four. The Hamilton ratios (16)
   for the ten extra parameters are 1.079, 1.036, 1.064 and 1.028, against 1.016 needed at
   $`\alpha = 0.005`$.
 - **N–H bond lengths depend on the partition, not the ADP model.** TFVC makes them 0.01–0.04 Å
@@ -765,7 +791,7 @@ hydrogen ADPs against neutron (U_iso ratio, then S12).
 | def2-TZVP | 4 | 20 | 19.71 | 3.026 | 7297 | 7337 | 7429 | 1.39, 1.76 | 1.28, 0.88 |
 | def2-TZVP | free | 27 | 27.00 | 2.925 | 6758 | 6812 | 6939 | 1.47, 5.11 | 1.38, 5.15 |
 
-Hamilton's test (15) at $`\alpha = 0.005`$, each model against the one before it:
+Hamilton's test (16) at $`\alpha = 0.005`$, each model against the one before it:
 
 | basis | from | to | added parameters | ratio $`\mathcal R`$ | needed | significant |
 |---|---|---|---|---|---|---|
@@ -853,7 +879,7 @@ the hydrogen ADPs against neutron (U_iso ratio, then S12).
   isolated molecule to 1.7–1.9 with B3LYP and cluster charges.
 - **TLS + U^high gives nearly the same hydrogen ADPs in every case**: U_iso ratios 1.17–1.27,
   S12 0.41–0.93. They depend on the motion model, not on the density.
-- **The gap between free and TLS + U^high narrows.** The Hamilton ratio (15) for the ten extra
+- **The gap between free and TLS + U^high narrows.** The Hamilton ratio (16) for the ten extra
   parameters falls from 1.079 (RHF, isolated) to 1.027 (B3LYP, cluster charges), against 1.016
   needed. Free ADPs are still significantly better.
 - **RI-J with COSX** reproduces the exact 7-molecule RHF refinements to 0.0004 in GoF and every
@@ -1028,6 +1054,10 @@ density into atoms. The theory, keywords, procedures and results are in
 - T, L and S reported at the centre of reaction as well as at the centre of mass.
 - An ORCA Hessian reader.
 - One TLS group per fragment only; no segmented (attached-group) TLS.
+- Correlation targets from a Hessian that includes the surroundings. A cluster or crystal Hessian
+  projected onto $`(\mathbf{t}, \boldsymbol\lambda, Q_1, \dots, Q_K)`$ gives a full harmonic $`\Sigma^0`$, through (6) as a function
+  of that matrix. Its off-diagonal elements would replace the target 0 of the cross-term restraint
+  (§2.4), and the width $`f_\rho`$ could come from how much they change from one environment to another.
 
 **Anharmonic motion.** In a crystal the soft modes are anharmonic, and this matters most for
 their amplitudes. Where the potential flattens away from the minimum, a mode's amplitude is

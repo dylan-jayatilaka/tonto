@@ -1074,6 +1074,33 @@ to them: no target for $`C_t`$ and $`C_\lambda`$. Targets for those need a Hessi
 neighbours present: the cluster Hessians already in use, the J-embedding work, or the
 CrystalExplorer interaction energy as a cheap crystal field (Dylan's suggestion to Bürgi).
 
+**The cross-term restraint today (Dylan's question, 2026-11-30).** Today every cross term is
+held toward $`\rho = 0`$ with width $`f_\rho`$ = `correlation_restraint=` (0.5). The target 0 is physical.
+For two coordinates with force constants $`H_p`$, $`H_q`$ and coupling $`h_{pq}`$, the classical covariance
+is $`k_B\Theta\,H^{-1}`$, and for the $`2\times2`$ case $`\rho = -h_{pq}/\sqrt{H_p H_q}`$. An isolated-molecule
+Hessian has $`h_{pq} = 0`$ by construction, so zero is its prediction. The width 0.5 is not
+physical: it is close to the standard deviation of a uniform distribution on $`[-1,1]`$, which is
+$`1/\sqrt3 \approx 0.58`$, so it encodes only $`|\rho| \le 1`$. In urea it does not matter: widths
+0.25 to 10 give the same GoF to 0.0001, because the data fix every $`\rho`$ to 0.03–0.11 (REPORT §5).
+It will matter for a correlation the data barely see, which is the case (10.11) is for. The text
+explaining this is now in REPORT §2.4, eq. (15).
+
+**Targets and widths for the cross terms (to do, with step 5).**
+
+1. Build $`\Sigma^0`$ for the full coordinate set $`(\mathbf{t}, \boldsymbol\lambda, Q_1,\dots,Q_K)`$ from a Hessian with the
+   neighbours present: project it onto these coordinates (the projection of (10.8) with
+   $`\mathbf{t}`$ and $`\boldsymbol\lambda`$ as extra columns), then apply eq. (3) as a matrix function. Use the quantum
+   form, not $`k_B\Theta\,H^{-1}`$, so that stiff couplings get zero-point weight.
+2. Hold each cross term toward $`\rho^0_{pq}`$ from $`\Sigma^0`$ instead of 0. Keep the restraint on $`\Sigma_{pq}`$
+   with scales from the current $`\Sigma`$, so it stays linear (REPORT §2.4).
+3. Set the width from the spread of $`\rho^0_{pq}`$ over the environments already computed for urea
+   (isolated, cluster charges, 7-molecule cluster; RHF and B3LYP), with a floor so that no
+   width is below the esd the data would give. Keep `correlation_restraint=` as the fallback
+   when no environment Hessian is given.
+4. Check: urea $`K = 3`$, B3LYP with cluster charges. The predicted $`\rho^0`$ for the wag against
+   libration about C=O should have the sign of the refined $`-0.51(14)`$. GoF, $`p_{\rm eff}`$ and the
+   Hamilton test against the target-0 model. Hydrogen ADPs against neutron.
+
 ### 10.6 Plan
 
 Each step changes nothing for an input that does not ask for it.
