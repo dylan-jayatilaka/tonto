@@ -1162,7 +1162,7 @@ read yet.
 
 - **Model.** CRYSTAL09, B3LYP/6-31G(d,p) and B3LYP/TZP, no dispersion correction, positions
   optimised in the experimental cell, Γ point only. Urea: $`Z = 2`$, 16 atoms, 48 modes. ADPs are the
-  harmonic sum over all 48 modes, uncorrelated (REPORT eq. 17). Refined: frequency scale factors of
+  harmonic sum over all 48 modes, uncorrelated (REPORT §1.9). Refined: frequency scale factors of
   the 12 lowest modes (8 independent, symmetry-related modes share one) plus one "medium-frequency
   scaling factor" for the rest below 500 cm⁻¹. Acoustic modes started at 50 cm⁻¹. Eigenvectors never
   refined. Positions refined by SHELXL in a separate block; gradients by finite difference (step
@@ -1183,7 +1183,7 @@ read yet.
   with ours or with 2016); fit sometimes worse than HAR (L-alanine wR2 twice HAR's). Heat
   capacities from refined frequencies agree with calorimetry.
 
-The comparison and its table are in REPORT §7. In the REPORT's model names (§1.8: TLS, TLS+St,
+The comparison and its table are in REPORT §1.9; the urea side by side in REPORT §5, "Urea: compared with NoMoRe". In the REPORT's model names (§1.8: TLS, TLS+St,
 TLS+St+So, TLS+St+So+Co), NoMoRe is St+So on the cell's Γ-point modes: no TLS term, no refined Co.
 
 ### 11.2 The crystal force field as a prior and initial guess (Dylan: "use their force field as an initial guess")
@@ -1219,7 +1219,7 @@ NORMALIZED TO CLASSICAL AMPLITUDES"), 4 decimals. No imaginary modes: the lowest
    (internal part of the marginal covariance, eigen-decomposed). Try both.
 6. **Later:** Tonto computes its own Γ-point force field (a cluster with periodic images is not
    available; the cluster Hessian is the nearest thing we have) so the method does not depend
-   on CRYSTAL. And ORCA/Gaussian Hessian readers (REPORT §8).
+   on CRYSTAL. And ORCA/Gaussian Hessian readers (REPORT §7).
 
 ### 11.3 Direct comparison with NoMoRe on the same urea data
 
@@ -1228,7 +1228,7 @@ NORMALIZED TO CLASSICAL AMPLITUDES"), 4 decimals. No imaginary modes: the lowest
 2. Refine with their published model as a fixed model (their 12-mode CIF ADPs held, our HAR
    positions refined): GoF against our TLS+St and TLS+St+So+Co (K = 3) on the same data.
 3. Compute S12 both ways (plain Whitten–Spackman, and volume-normalised as in the 2025 paper)
-   for all models, so the numbers in REPORT §7 compare like with like.
+   for all models, so the numbers in REPORT §5 ("Urea: compared with NoMoRe") compare like with like.
 
 ### 11.4 The paper (draft for 17/18 December 2026)
 

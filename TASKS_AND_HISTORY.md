@@ -83,7 +83,7 @@ because by then it held far more than deferred items.)*
 Dylan meets Hans-Beat Bürgi on 17 or 18 December 2026 and wants a draft paper on mode fitting by
 then. **Remind Dylan to start at the end of the week of 30 November (Friday 4 December), or in the
 week of 7 December at the latest.** Plan, NoMoRe notes and the crystal-force-field prior:
-`docs/TASK_ON_MODE_FITTING.md` §11. The comparison with NoMoRe is REPORT_ON_MODE_FITTING §7. The
+`docs/TASK_ON_MODE_FITTING.md` §11. The comparison with NoMoRe is REPORT_ON_MODE_FITTING §1.9, with urea in §5. The
 benzene X-ray data of Bürgi et al. (2002) were never deposited and Bürgi no longer has them; ask
 Spackman, Dittrich or Durham.
 
