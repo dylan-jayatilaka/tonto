@@ -709,8 +709,8 @@ hydrogens' U_iso.
 - **R(F) would mislead.** It ranks TLS + U^high level with free ADPs (0.0177 for both with
   def2-SVP, Hirshfeld), where GoF and Hamilton's test say free is significantly better.
 - **Cartesian functions fit worse in def2-SVP.** With six d functions in place of five the GoF
-  of the def2-SVP refinements is higher by 0.07–0.13; in def2-TZVP the two differ by at most 0.01.
-  No bond length moves by more than one esd.
+  of these def2-SVP refinements is higher by 0.09–0.13; in def2-TZVP the two differ by at most
+  0.01. No bond length moves by more than 0.004 Å, under one esd.
 
 ### Urea: ADPs against neutron
 
