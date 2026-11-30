@@ -271,6 +271,7 @@ with $`\Sigma = \langle \mathbf{v}\mathbf{v}^{\mathsf T}\rangle`$ now $`(6+K)\ti
 $`C_t`$ and $`C_\lambda`$ ($`K\times 3`$) are the correlations of each mode with the translation and the
 libration. $`\Sigma_Q`$ ($`K\times K`$) has the amplitudes $`a_k = \langle Q_k^2\rangle`$ on its diagonal and the
 mixing of the modes off it. With $`C_t`$, $`C_\lambda`$ and the off-diagonal $`\Sigma_Q`$ zero, (11) is (10).
+With no soft modes, $`K = 0`$, both (10) and (11) are (9).
 
 **The correlation coefficient** of coordinates $`p`$ and $`q`$ is
 $`\rho_{pq} = \Sigma_{pq} / (\Sigma_{pp}\Sigma_{qq})^{1/2}`$, between −1 and 1. The cross terms are
@@ -635,6 +636,24 @@ Each piece of the model, and the Tonto procedure that does it.
 
 ## 5. Results
 
+The motion models compared below build on one another: from TLS down, each adds a term to the
+one above it. The labels in the first column are used in every table of this section.
+
+| label | equation | ADP of atom $`i`$ | refined motion parameters |
+|---|---|---|---|
+| free | — | six components of $`U_i`$ | six per atom |
+| TLS | (5) | $`T + A_i L A_i^{\mathsf T} + A_i S + S^{\mathsf T} A_i^{\mathsf T}`$ | $`T`$, $`L`$, $`S`$ |
+| TLS + U^high | (9) | TLS plus the stiff modes $`U_i^{\rm high}`$ (8), fixed by the Hessian | $`T`$, $`L`$, $`S`$ |
+| K soft | (10) | TLS + U^high plus $`K`$ soft modes, uncorrelated | $`T`$, $`L`$, $`S`$ and the amplitudes $`a_1 \dots a_K`$ |
+| K soft, correlated | (11) | as K soft, with correlations between the soft modes and the rigid-body motion | $`T`$, $`L`$, $`S`$, $`\Sigma_Q`$, $`C_t`$, $`C_\lambda`$ |
+
+"K soft" with $`K = 0`$ is TLS + U^high, and so is "K soft, correlated" with $`K = 0`$. TLS is
+TLS + U^high with $`U_i^{\rm high} = 0`$. Free ADPs are not of this family: they are the usual
+model, with no motion assumed. Every refinement also refines the positions and a scale factor.
+
+The density is partitioned into Hirshfeld atoms throughout, except in "Urea: TFVC atoms in place
+of Hirshfeld atoms" near the end of this section, which compares the TFVC partition.
+
 ### Water
 
 RHF/6-31G(d) Hessian from Gaussian. After the projection the six rigid-body modes are exactly
@@ -664,45 +683,29 @@ there is 0.093 Eh/bohr. RHF frequencies are about 10 % high, so these U^high are
 Hirshfeld atom refinement against the 123 K X-ray data (817 reflections), with RHF
 densities in the def2-SVP and def2-TZVP basis sets. Every urea refinement on this page uses
 spherical basis functions (`use_spherical_basis= TRUE`), the form the def2 sets were made for.
-There are two partitions of the density into atoms: Hirshfeld (`oc-hirshfeld`) and the
-topological fuzzy Voronoi cell atoms of Salvador and Ramos-Cordoba, TFVC (`oc-tfvc`). There are three ADP models:
-- free: six parameters per atom;
-- TLS with $`U^{\rm high} = 0`$: the rigid-body model (5) alone;
-- TLS + U^high: the model (9), with $`U^{\rm high}`$ as above.
-
-Every refinement also has the positions and a scale factor. The neutron bond lengths are from
-Swaminathan, Craven and McMullan (1984).
+The atoms are Hirshfeld atoms (`oc-hirshfeld`). Three ADP models: free, TLS and TLS + U^high,
+with $`U^{\rm high}`$ as above. The neutron bond lengths are from Swaminathan, Craven and McMullan
+(1984).
 
 For each refinement: the number of parameters, the fit, the N–H and C=O bond lengths, and the
 hydrogens' U_iso.
 
-| basis | partition | ADP model | parameters | GoF | R(F) | N–H1 /Å | N–H3 /Å | C=O /Å | U_iso H1 / H3 /Å² |
-|---|---|---|---|---|---|---|---|---|---|
-| def2-SVP | Hirshfeld | free | 27 | 3.179 | 0.0177 | 1.024(5) | 0.983(6) | 1.2558(4) | 0.054(4) / 0.048(3) |
-| def2-SVP | Hirshfeld | TLS, U^high = 0 | 17 | 3.750 | 0.0181 | 1.022(5) | 0.991(5) | 1.2562(5) | 0.0336(14) / 0.0328(12) |
-| def2-SVP | Hirshfeld | TLS + U^high | 17 | 3.408 | 0.0177 | 1.025(5) | 0.991(5) | 1.2559(4) | 0.0449(14) / 0.0398(12) |
-| def2-SVP | TFVC | free | 27 | 3.461 | 0.0188 | 1.036(5) | 1.025(5) | 1.2556(4) | 0.049(4) / 0.042(2) |
-| def2-SVP | TFVC | TLS, U^high = 0 | 17 | 3.815 | 0.0182 | 1.032(5) | 1.035(4) | 1.2564(5) | 0.0340(13) / 0.0331(12) |
-| def2-SVP | TFVC | TLS + U^high | 17 | 3.565 | 0.0185 | 1.037(5) | 1.028(4) | 1.2560(4) | 0.0458(14) / 0.0397(12) |
-| def2-TZVP | Hirshfeld | free | 27 | 2.925 | 0.0166 | 1.024(4) | 0.988(5) | 1.2560(4) | 0.054(3) / 0.046(2) |
-| def2-TZVP | Hirshfeld | TLS, U^high = 0 | 17 | 3.460 | 0.0168 | 1.021(4) | 0.992(5) | 1.2564(4) | 0.0344(13) / 0.0325(11) |
-| def2-TZVP | Hirshfeld | TLS + U^high | 17 | 3.092 | 0.0163 | 1.024(4) | 0.992(4) | 1.2561(4) | 0.0459(13) / 0.0393(11) |
-| def2-TZVP | TFVC | free | 27 | 3.098 | 0.0170 | 1.032(4) | 1.017(4) | 1.2560(4) | 0.049(3) / 0.0399(19) |
-| def2-TZVP | TFVC | TLS, U^high = 0 | 17 | 3.446 | 0.0166 | 1.027(4) | 1.024(4) | 1.2566(4) | 0.0348(12) / 0.0325(10) |
-| def2-TZVP | TFVC | TLS + U^high | 17 | 3.165 | 0.0168 | 1.033(4) | 1.019(3) | 1.2562(4) | 0.0468(12) / 0.0390(10) |
-| neutron | | | | | | 1.006 | 1.000 | | |
+| basis | ADP model | parameters | GoF | R(F) | N–H1 /Å | N–H3 /Å | C=O /Å | U_iso H1 / H3 /Å² |
+|---|---|---|---|---|---|---|---|---|
+| def2-SVP | free | 27 | 3.179 | 0.0177 | 1.024(5) | 0.983(6) | 1.2558(4) | 0.054(4) / 0.048(3) |
+| def2-SVP | TLS | 17 | 3.750 | 0.0181 | 1.022(5) | 0.991(5) | 1.2562(5) | 0.0336(14) / 0.0328(12) |
+| def2-SVP | TLS + U^high | 17 | 3.408 | 0.0177 | 1.025(5) | 0.991(5) | 1.2559(4) | 0.0449(14) / 0.0398(12) |
+| def2-TZVP | free | 27 | 2.925 | 0.0166 | 1.024(4) | 0.988(5) | 1.2560(4) | 0.054(3) / 0.046(2) |
+| def2-TZVP | TLS | 17 | 3.460 | 0.0168 | 1.021(4) | 0.992(5) | 1.2564(4) | 0.0344(13) / 0.0325(11) |
+| def2-TZVP | TLS + U^high | 17 | 3.092 | 0.0163 | 1.024(4) | 0.992(4) | 1.2561(4) | 0.0459(13) / 0.0393(11) |
+| neutron | | | | | 1.006 | 1.000 | | |
 
-- **def2-TZVP fits better than def2-SVP** in every partition and ADP model, by 0.25–0.40 in GoF.
-- **Hirshfeld fits better than TFVC** with free ADPs and with TLS + U^high. With TLS alone the
-  two differ by less than 0.07.
-- **The stiff modes always help:** TLS + U^high has a lower GoF than TLS alone in all four
-  basis and partition pairs.
-- **Free ADPs fit significantly better than TLS + U^high** in all four. The Hamilton ratios (16)
-  for the ten extra parameters are 1.079, 1.036, 1.064 and 1.028, against 1.016 needed at
-  $`\alpha = 0.005`$.
-- **N–H bond lengths depend on the partition, not the ADP model.** TFVC makes them 0.01–0.04 Å
-  longer than Hirshfeld does, and further from neutron. The ADP model moves no N–H bond by more
-  than 0.01 Å.
+- **def2-TZVP fits better than def2-SVP** in every ADP model, by 0.25–0.32 in GoF.
+- **The stiff modes always help:** TLS + U^high has a lower GoF than TLS in both basis sets.
+- **Free ADPs fit significantly better than TLS + U^high** in both. The Hamilton ratios (16)
+  for the ten extra parameters are 1.079 (def2-SVP) and 1.064 (def2-TZVP), against 1.016 needed
+  at $`\alpha = 0.005`$.
+- **The ADP model hardly moves the N–H bonds:** by at most 0.008 Å.
 - **R(F) would mislead.** It ranks TLS + U^high level with free ADPs (0.0177 for both with
   def2-SVP, Hirshfeld), where GoF and Hamilton's test say free is significantly better.
 - **Cartesian functions fit worse in def2-SVP.** With six d functions in place of five the GoF
@@ -726,28 +729,20 @@ which is 0 for identical displacement ellipsoids and grows as their shapes and o
 For each refinement of the table above, its GoF and both measures for the two independent
 hydrogens, H1 and H3.
 
-| basis | partition | ADP model | GoF | H1: U_iso ratio | H1: S12 | H3: U_iso ratio | H3: S12 |
-|---|---|---|---|---|---|---|---|
-| def2-SVP | Hirshfeld | free | 3.179 | 1.48 | 6.69 | 1.45 | 8.09 |
-| def2-SVP | Hirshfeld | TLS, U^high = 0 | 3.750 | 0.93 | 1.54 | 0.98 | 2.81 |
-| def2-SVP | Hirshfeld | TLS + U^high | 3.408 | 1.22 | 0.77 | 1.19 | 0.49 |
-| def2-SVP | TFVC | free | 3.461 | 1.36 | 3.42 | 1.26 | 1.18 |
-| def2-SVP | TFVC | TLS, U^high = 0 | 3.815 | 0.93 | 1.69 | 0.99 | 2.74 |
-| def2-SVP | TFVC | TLS + U^high | 3.565 | 1.26 | 0.88 | 1.19 | 0.46 |
-| def2-TZVP | Hirshfeld | free | 2.925 | 1.47 | 5.11 | 1.38 | 5.15 |
-| def2-TZVP | Hirshfeld | TLS, U^high = 0 | 3.460 | 0.94 | 1.85 | 0.97 | 2.91 |
-| def2-TZVP | Hirshfeld | TLS + U^high | 3.092 | 1.25 | 0.88 | 1.18 | 0.43 |
-| def2-TZVP | TFVC | free | 3.098 | 1.34 | 2.28 | 1.20 | 0.66 |
-| def2-TZVP | TFVC | TLS, U^high = 0 | 3.446 | 0.95 | 1.81 | 0.98 | 2.82 |
-| def2-TZVP | TFVC | TLS + U^high | 3.165 | 1.28 | 1.02 | 1.17 | 0.38 |
+| basis | ADP model | GoF | H1: U_iso ratio | H1: S12 | H3: U_iso ratio | H3: S12 |
+|---|---|---|---|---|---|---|
+| def2-SVP | free | 3.179 | 1.48 | 6.69 | 1.45 | 8.09 |
+| def2-SVP | TLS | 3.750 | 0.93 | 1.54 | 0.98 | 2.81 |
+| def2-SVP | TLS + U^high | 3.408 | 1.22 | 0.77 | 1.19 | 0.49 |
+| def2-TZVP | free | 2.925 | 1.47 | 5.11 | 1.38 | 5.15 |
+| def2-TZVP | TLS | 3.460 | 0.94 | 1.85 | 0.97 | 2.91 |
+| def2-TZVP | TLS + U^high | 3.092 | 1.25 | 0.88 | 1.18 | 0.43 |
 
 O, N and C agree with neutron in every refinement: U_iso ratios 0.99–1.02, S12 at most 0.03.
 
-- **The ADP model decides the hydrogen ADPs**; the basis and partition matter much less.
-- **Free hydrogens are 20–48 % too large.** Their shapes are poor with Hirshfeld (S12 5.1–8.1)
-  and better with TFVC (S12 0.7–3.4).
-- **TLS + U^high gives the best hydrogen shapes**, S12 0.4–1.0 in every case, with sizes 17–28 %
-  too large.
+- **The ADP model decides the hydrogen ADPs**; the basis matters much less.
+- **Free hydrogens are 38–48 % too large,** and their shapes are poor (S12 5.1–8.1).
+- **TLS + U^high gives the best hydrogen shapes**, S12 0.4–0.9, with sizes 18–25 % too large.
 - **TLS alone** gets the hydrogen sizes within 7 %, but the shapes are worse (S12 1.5–2.9).
 
 So the model that fits the data best, free ADPs, gives the worst hydrogen ADPs.
@@ -768,10 +763,11 @@ The share is the fraction of the mode's mass-weighted motion $`\sum_i |\mathbf{l
 the heavy atoms. The hydrogens move furthest in every mode, being lightest, so the share, not the
 size of the displacements, says what kind of motion a mode is.
 
-Hirshfeld partition, the model (10) with the $`K`$ softest modes refined, `soft_mode_restraint=`
+The model K soft (10): the $`K`$ softest modes refined, uncorrelated, `soft_mode_restraint=`
 0.5. $`K = 1`$ takes the first of the two imaginary wags alone, which `refine_soft_modes=` cannot
 do: with it the two go in together. The cutoff is 200 cm⁻¹ for $`K \le 2`$, 600 for $`K = 3`$ and 700 for $`K = 4`$, so modes 3 and 4
-move from $`U^{\rm high}`$ into the refinement. $`K = 0`$ is TLS + U^high above.
+move from $`U^{\rm high}`$ into the refinement. $`K = 0`$ is TLS + U^high, and "free" is the free-ADP
+refinement, for comparison.
 
 For each $`K`$: the parameter count, the effective count, the fit, AIC and BIC, and the
 hydrogen ADPs against neutron (U_iso ratio, then S12).
@@ -887,7 +883,7 @@ the hydrogen ADPs against neutron (U_iso ratio, then S12).
 
 **def2-TZVP in the crystal environment.** With cluster charges the integrals are exact; the
 7-molecule cluster uses RI-J and COSX. For each method: free ADPs, TLS + U^high, and three soft
-modes with their correlations; the number of parameters, the fit, the bond lengths, and the
+modes with their correlations (3 soft, correlated, model (11)); the number of parameters, the fit, the bond lengths, and the
 hydrogen ADPs against neutron (U_iso ratio, then S12).
 
 With cluster charges:
@@ -896,10 +892,10 @@ With cluster charges:
 |---|---|---|---|---|---|---|---|---|---|
 | RHF | free | 27 | 27.0 | 2.620 | 1.013(4) | 1.000(4) | 1.2557(3) | 1.30, 3.36 | 1.19, 2.19 |
 | RHF | TLS + U^high | 17 | 17.0 | 2.681 | 1.010(4) | 1.004(4) | 1.2557(3) | 1.27, 0.98 | 1.17, 0.39 |
-| RHF | K = 3, correlations | 20 | 19.6 | 2.665 | 1.010(4) | 1.004(4) | 1.2556(3) | 1.25, 1.12 | 1.16, 0.41 |
+| RHF | 3 soft, correlated | 20 | 19.6 | 2.665 | 1.010(4) | 1.004(4) | 1.2556(3) | 1.25, 1.12 | 1.16, 0.41 |
 | B3LYP | free | 27 | 27.0 | 2.038 | 0.998(3) | 0.996(3) | 1.2559(3) | 1.16, 0.91 | 1.14, 2.29 |
 | B3LYP | TLS + U^high | 17 | 17.0 | 2.103 | 0.998(3) | 0.998(3) | 1.2558(3) | 1.29, 1.02 | 1.16, 0.38 |
-| B3LYP | K = 3, correlations | 20 | 19.7 | 2.077 | 0.997(3) | 0.997(3) | 1.2558(3) | 1.18, 0.48 | 1.09, 0.20 |
+| B3LYP | 3 soft, correlated | 20 | 19.7 | 2.077 | 0.997(3) | 0.997(3) | 1.2558(3) | 1.18, 0.48 | 1.09, 0.20 |
 | neutron | | | | | 1.006 | 1.000 | | 1, 0 | 1, 0 |
 
 On the 7-molecule cluster:
@@ -908,10 +904,10 @@ On the 7-molecule cluster:
 |---|---|---|---|---|---|---|---|---|---|
 | RHF | free | 27 | 27.0 | 2.695 | 1.016(4) | 0.997(4) | 1.2554(3) | 1.29, 2.62 | 1.23, 2.75 |
 | RHF | TLS + U^high | 17 | 17.0 | 2.756 | 1.013(4) | 1.001(4) | 1.2553(3) | 1.25, 0.85 | 1.19, 0.49 |
-| RHF | K = 3, correlations | 20 | 19.6 | 2.744 | 1.013(4) | 1.001(4) | 1.2552(3) | 1.25, 1.03 | 1.19, 0.52 |
+| RHF | 3 soft, correlated | 20 | 19.6 | 2.744 | 1.013(4) | 1.001(4) | 1.2552(3) | 1.25, 1.03 | 1.19, 0.52 |
 | B3LYP | free | 27 | 27.0 | 2.079 | 1.000(3) | 0.993(4) | 1.2556(3) | 1.16, 1.11 | 1.18, 2.99 |
 | B3LYP | TLS + U^high | 17 | 17.0 | 2.147 | 1.000(3) | 0.995(3) | 1.2555(3) | 1.27, 0.93 | 1.18, 0.46 |
-| B3LYP | K = 3, correlations | 20 | 19.7 | 2.132 | 0.999(3) | 0.994(3) | 1.2555(3) | 1.18, 0.50 | 1.12, 0.30 |
+| B3LYP | 3 soft, correlated | 20 | 19.7 | 2.132 | 0.999(3) | 0.994(3) | 1.2555(3) | 1.18, 0.50 | 1.12, 0.30 |
 | neutron | | | | | 1.006 | 1.000 | | 1, 0 | 1, 0 |
 
 - **B3LYP in def2-TZVP fits best of every refinement here:** GoF 2.038 with cluster charges and
@@ -933,8 +929,8 @@ On the 7-molecule cluster:
   94(21), 152(18) and 109(16), 163(14) with cluster charges. These imply 630–1170 cm⁻¹, at
   and above the crystal's NH₂ bands (next section but one).
 
-**The soft modes in the crystal environment,** in def2-SVP. The same sequence of $`K`$ soft modes,
-with Σ held positive (§2.4). Each entry is GoF, with $`p_{\rm eff}`$ in brackets.
+**The soft modes in the crystal environment,** in def2-SVP. The model K soft (10), uncorrelated,
+for the same sequence of $`K`$ soft modes, with Σ held positive (§2.4). $`K = 0`$ is TLS + U^high. Each entry is GoF, with $`p_{\rm eff}`$ in brackets.
 
 | method | environment | K = 0 | K = 1 | K = 2 | K = 3 | K = 4 | free |
 |---|---|---|---|---|---|---|---|
@@ -956,7 +952,8 @@ with Σ held positive (§2.4). Each entry is GoF, with $`p_{\rm eff}`$ in bracke
 
 ### Urea: correlations
 
-The same refinements with the soft modes' correlations refined as well (§1.8).
+The model K soft, correlated (11): the same refinements with the soft modes' correlations refined
+as well (§1.8). Its $`K = 0`$ case is TLS + U^high, in the tables above.
 
 | method | environment | K | parameters | $`p_{\rm eff}`$ | GoF | H1: U_iso ratio, S12 | H3: U_iso ratio, S12 |
 |---|---|---|---|---|---|---|---|
@@ -1030,6 +1027,43 @@ S = \begin{pmatrix} -0.17(2) & 0.115(19) & 0 \\ -0.115(19) & 0.17(2) & 0 \\ 0 & 
 $`L`$ has eigenvalues 7.6, 32 and 45 deg², the largest about the C=O axis; the rms libration is 5.3°.
 $`S`$ has zero trace.
 
+
+### Urea: TFVC atoms in place of Hirshfeld atoms
+
+The refinements of "Urea: the refinements compared" repeated with the topological fuzzy Voronoi
+cell atoms of Salvador and Ramos-Cordoba, TFVC (`oc-tfvc`), in place of Hirshfeld atoms. The
+partition is described in `docs/REPORT_ON_SALVADOR_MODELS.md`.
+
+| basis | partition | ADP model | parameters | GoF | R(F) | N–H1 /Å | N–H3 /Å | C=O /Å | U_iso H1 / H3 /Å² |
+|---|---|---|---|---|---|---|---|---|---|
+| def2-SVP | TFVC | free | 27 | 3.461 | 0.0188 | 1.036(5) | 1.025(5) | 1.2556(4) | 0.049(4) / 0.042(2) |
+| def2-SVP | TFVC | TLS | 17 | 3.815 | 0.0182 | 1.032(5) | 1.035(4) | 1.2564(5) | 0.0340(13) / 0.0331(12) |
+| def2-SVP | TFVC | TLS + U^high | 17 | 3.565 | 0.0185 | 1.037(5) | 1.028(4) | 1.2560(4) | 0.0458(14) / 0.0397(12) |
+| def2-TZVP | TFVC | free | 27 | 3.098 | 0.0170 | 1.032(4) | 1.017(4) | 1.2560(4) | 0.049(3) / 0.0399(19) |
+| def2-TZVP | TFVC | TLS | 17 | 3.446 | 0.0166 | 1.027(4) | 1.024(4) | 1.2566(4) | 0.0348(12) / 0.0325(10) |
+| def2-TZVP | TFVC | TLS + U^high | 17 | 3.165 | 0.0168 | 1.033(4) | 1.019(3) | 1.2562(4) | 0.0468(12) / 0.0390(10) |
+| neutron | | | | | | 1.006 | 1.000 | | |
+
+The same refinements against the neutron ADPs (U_iso ratio and S12, as before):
+
+| basis | partition | ADP model | GoF | H1: U_iso ratio | H1: S12 | H3: U_iso ratio | H3: S12 |
+|---|---|---|---|---|---|---|---|
+| def2-SVP | TFVC | free | 3.461 | 1.36 | 3.42 | 1.26 | 1.18 |
+| def2-SVP | TFVC | TLS | 3.815 | 0.93 | 1.69 | 0.99 | 2.74 |
+| def2-SVP | TFVC | TLS + U^high | 3.565 | 1.26 | 0.88 | 1.19 | 0.46 |
+| def2-TZVP | TFVC | free | 3.098 | 1.34 | 2.28 | 1.20 | 0.66 |
+| def2-TZVP | TFVC | TLS | 3.446 | 0.95 | 1.81 | 0.98 | 2.82 |
+| def2-TZVP | TFVC | TLS + U^high | 3.165 | 1.28 | 1.02 | 1.17 | 0.38 |
+
+- **Hirshfeld atoms fit better than TFVC atoms** with free ADPs and with TLS + U^high. With TLS
+  the two differ by less than 0.07 in GoF.
+- **The ADP models rank as with Hirshfeld atoms.** TLS + U^high fits better than TLS, and free
+  ADPs fit significantly better than TLS + U^high: Hamilton ratios 1.036 (def2-SVP) and 1.028
+  (def2-TZVP), against 1.016 needed.
+- **TFVC makes the N–H bonds 0.01–0.04 Å longer** than Hirshfeld does, further from neutron.
+- **Free hydrogen ADPs have better shapes with TFVC** (S12 0.7–3.4, against 5.1–8.1 with
+  Hirshfeld). With TLS and TLS + U^high the hydrogen ADPs are nearly the same with either
+  partition: they depend on the motion model, not on the density.
 
 ### Urea: two-centre smearing
 
