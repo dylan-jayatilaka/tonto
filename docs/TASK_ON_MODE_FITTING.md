@@ -776,7 +776,12 @@ eigenvalue filter. §3.8 and §4 state what the code does.
   H.-B. Bürgi, *Acta Cryst.* A56, 413 (2000). Normal-mode refinement against multi-temperature ADPs.
 - A. Ø. Madsen, *J. Appl. Cryst.* 39, 757 (2006). SHADE: hydrogen ADPs from TLS plus internal modes.
 - A. A. Hoser and A. Ø. Madsen, *Acta Cryst.* A72, 206 (2016); A73, 102 (2017). Dynamic quantum
-  crystallography: lattice-dynamical models fitted to ADPs, with HAR.
+  crystallography (NoMoRe): Γ-point periodic modes, frequency scale factors refined against the
+  structure factors, spherical atoms (SHELXL). Urea is the test case of the 2016 paper. (This entry
+  said "with HAR" until 2026-11-30; HAR came later: Wanat et al. 2021, two-step, and
+  Butkiewicz et al. 2025, one full-matrix refinement.)
+- H. Butkiewicz, M. Chodkiewicz, A. Ø. Madsen and A. A. Hoser, *IUCrJ* 12, 123 (2025). AAM_NoMoRe:
+  NoMoRe with aspherical form factors from a `.tsc` file (HAR or TAAM via NoSpherA2/DiSCaMB).
 - M. D. Winn, M. N. Isupov and G. N. Murshudov, *Acta Cryst.* D57, 122 (2001). TLS refined directly
   against the data, with residual B factors.
 - W. C. Hamilton, *Acta Cryst.* 18, 502 (1965). The R-factor ratio test.
@@ -1137,3 +1142,110 @@ coordinates, in the spirit of Bourhis et al. (2015). The way forward is to find 
 entities in the model Hessian, preferably in a hierarchy, and remove the indeterminacies exactly.
 Bürgi's hand-built, physically motivated construction points the way, and it should generalise
 from the Hessian at hand. §10.2–10.6 are the proposal. Nothing is implemented yet.
+
+
+## 11. NoMoRe, the crystal force field as a prior, and the paper for Bürgi
+
+**Started 2026-11-30 (Dylan).** Three things, in order of the deadline.
+
+**Deadline.** Dylan meets Hans-Beat Bürgi on 17 or 18 December 2026 and wants a **draft paper on
+this topic by then**. Remind Dylan to start at the end of the week of 30 November (Friday
+4 December), or at the latest in the week of 7 December.
+
+### 11.1 What NoMoRe is (read 2026-11-30)
+
+Sources read in full: Hoser & Madsen, *Acta Cryst.* A72, 206 (2016) and its supporting files
+(saved in `~/Dropbox/manuscripts/Hoser_2016_Acta_Cryst_A_72_p206-14*`: `supp1.pdf` statistics and
+scale factors, `supp2.zip` the urea CIFs, `supp3.zip` the CRYSTAL09 outputs); Butkiewicz et al.,
+*IUCrJ* 12, 123 (2025), `Butkiewicz_2025_IUCrJ_12_p123-36.pdf`. The 2017 applications paper is not
+read yet.
+
+- **Model.** CRYSTAL09, B3LYP/6-31G(d,p) and B3LYP/TZP, no dispersion correction, positions
+  optimised in the experimental cell, Γ point only. Urea: $`Z = 2`$, 16 atoms, 48 modes. ADPs are the
+  harmonic sum over all 48 modes, uncorrelated (REPORT eq. 17). Refined: frequency scale factors of
+  the 12 lowest modes (8 independent, symmetry-related modes share one) plus one "medium-frequency
+  scaling factor" for the rest below 500 cm⁻¹. Acoustic modes started at 50 cm⁻¹. Eigenvectors never
+  refined. Positions refined by SHELXL in a separate block; gradients by finite difference (step
+  0.007 of the scale factor), BFGS minimising wR2; esds underestimated (block refinement; Monte
+  Carlo esds in the 2017 paper).
+- **Urea results (2016, Table 1 and S1).** Data: Birkedal et al. (2004), 123 K, 1045 reflections in
+  their CIF (ours: 817). wR2 free IAM 0.081; NoMoRe 12 modes 0.1043 (6-31G(d,p)), 0.0964 (TZP).
+  Mean hydrogen S12 to neutron 1.00 / 0.85; heavy atoms against SHELXL 0.04 / 0.02. Scale factors
+  0.5–2.5. Modes 4, 5 (41, 63 cm⁻¹ at Γ): NH₂ out-of-plane + libration about C=O, H out-of-plane
+  motion reduced; refined 72, 91 cm⁻¹ (INS Brillouin-zone average 71). Modes 6, 7 (E, 100 cm⁻¹):
+  in-plane libration through O + NH₂ pyramidalisation, refined about 50 cm⁻¹ lower.
+- **Their remark on TLS:** a TLS fit to urea's X-ray ADPs is singular because C, N, O lie on a
+  quadratic curve (Schomaker & Trueblood 1968). Ours is refined against F with the hydrogens and
+  $`U^{\rm high}`$, and determines all 8 TLS parameters on the mm2 site; worth one sentence in the paper.
+- **2025 (AAM_NoMoRe):** one full-matrix refinement of frequency scales (and optionally positions)
+  with fixed aspherical form factors read from a `.tsc` file; only modes with more than 80 %
+  external motion refined; α-glycine hydrogen S12 0.08 (volume-normalised S12, so not comparable
+  with ours or with 2016); fit sometimes worse than HAR (L-alanine wR2 twice HAR's). Heat
+  capacities from refined frequencies agree with calorimetry.
+
+The comparison and its table are in REPORT §7.
+
+### 11.2 The crystal force field as a prior and initial guess (Dylan: "use their force field as an initial guess")
+
+`urea_631G.out` and `urea_TZP.out` print all 48 Γ-point frequencies and eigenvectors ("NORMAL MODES
+NORMALIZED TO CLASSICAL AMPLITUDES"), 4 decimals. No imaginary modes: the lowest 12 are below
+216 cm⁻¹ (6-31G(d,p)), the next at 358. Plan:
+
+1. **Reader.** Parse a CRYSTAL frequency output: cell, atoms, frequencies, eigenvectors. Undo the
+   "classical amplitude" normalisation (check against CRYSTAL's manual: amplitude per unit
+   classical energy, so mass-weight and renormalise to orthonormal $`\mathbf{l}_j`$). Check: rebuilding
+   $`H' = \sum_j \omega_j^2\,\mathbf{l}_j\mathbf{l}_j^{\mathsf T}`$ and diagonalising returns the printed frequencies to print precision.
+2. **Atom map.** Match the 16 atoms of CRYSTAL's primitive cell (optimised positions) to Tonto's
+   molecule and its symmetry mate, by position after the cell transformation. Report the largest
+   position difference.
+3. **Covariance first, then restrict.** Form the cell covariance $`\Sigma_{\rm cell} = \sum_j \langle Q_j^2\rangle\,
+   \mathbf{l}_j\mathbf{l}_j^{\mathsf T}`$ (mass-weighted, then back to Cartesian), at 123 K, acoustic modes at a chosen
+   frequency (50 cm⁻¹ as NoMoRe, or left out and given to T). Take the block of one molecule:
+   this is the *marginal* covariance, which is right. Projecting the *Hessian* onto one
+   molecule's coordinates would give the conditional one (neighbours held still), which is wrong
+   for a prior. Express the block in the coordinates $`(\mathbf{t}, \boldsymbol\lambda, Q_1..Q_K)`$ by least squares with the
+   $`B_i`$ of eq. (11) of the REPORT: $`\Sigma^0 = B^+ \Sigma_{\rm mol} B^{+\mathsf T}`$, and report the residual (motion
+   the coordinates do not describe).
+4. **Uses, each a switch, each checked on urea against today's model by GoF, Hamilton, $`p_{\rm eff}`$
+   and hydrogen S12 to neutron:**
+   - (a) $`U^{\rm high}`$ from the crystal modes above $`\omega_c`$ in place of the isolated-molecule one
+     (no imaginary wags);
+   - (b) soft-mode amplitude targets $`a_k^0`$ from $`\Sigma^0`$;
+   - (c) cross-term targets $`\rho^0_{pq}`$ from $`\Sigma^0`$, replacing 0 (the plan at the end of §10.5);
+   - (d) starting values of T, L, S from $`\Sigma^0`$ (only a starting point; they stay free).
+5. **Which soft modes.** The molecular modes $`Q_k`$ in (11) are still the isolated or cluster
+   Hessian's. Alternative: take them from the crystal force field restricted to one molecule
+   (internal part of the marginal covariance, eigen-decomposed). Try both.
+6. **Later:** Tonto computes its own Γ-point force field (a cluster with periodic images is not
+   available; the cluster Hessian is the nearest thing we have) so the method does not depend
+   on CRYSTAL. And ORCA/Gaussian Hessian readers (REPORT §8).
+
+### 11.3 Direct comparison with NoMoRe on the same urea data
+
+1. Find out why our set has 817 reflections and theirs 1045 (same Birkedal measurement? merging,
+   a cut, or a different file). Get theirs if they differ; refine ours on it.
+2. Refine with their published model as a fixed model (their 12-mode CIF ADPs held, our HAR
+   positions refined): GoF against our TLS + U^high and 3 soft, correlated on the same data.
+3. Compute S12 both ways (plain Whitten–Spackman, and volume-normalised as in the 2025 paper)
+   for all models, so the numbers in REPORT §7 compare like with like.
+
+### 11.4 The paper (draft for 17/18 December 2026)
+
+Working title: *Refining molecular motion against X-ray data: rigid-body motion, Hessian modes and
+their correlations, with Hirshfeld atoms.* Short, in the style of the 2008 Acta A HAR paper
+(memory: paper style). Journal to be decided with Bürgi. Outline:
+
+1. Introduction: ADPs as a mean-field model; TLS (Schomaker–Trueblood), attached groups (Bürgi
+   1989, S&T 1998), normal-mode analysis (Bürgi–Capelli 2000), NoMoRe (2016, 2025). What is new
+   here: TLS refined directly against F with Hessian stiff modes subtracted, soft modes with
+   correlations to the rigid-body motion, HAR in the same refinement, exact removal of
+   indeterminacies, model choice by Hamilton.
+2. Theory: REPORT §1.3–1.8 and §2.4 condensed (eqs. 4, 9, 10, 11, 14, 15).
+3. Urea: REPORT §5 (Hirshfeld rows), the correlation result $`\rho = -0.51`$, the NoMoRe comparison.
+4. Optionally 11.2(a)–(c) if done in time: the crystal force field as prior.
+5. Discussion: what the data determine (indeterminacies, §10), the free-ADP gap, rigid groups from
+   the Hessian (§10) as the generalisation of Bürgi 1989.
+
+Needs before writing: §11.3 (1) at least, so the comparison is on the same data; a second
+molecule if Bürgi expects one (the X-ray + neutron set; the benzene data are lost, see the
+session of 2026-11-30).

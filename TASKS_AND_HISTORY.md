@@ -78,6 +78,15 @@ because by then it held far more than deferred items.)*
 | [Re-engineering](#re-engineering-flattening-the-object-model-and-first-class-parallelism) | Flattening the object hierarchy inside Foo, and the move to a language with first-class parallelism |
 | [Archive](#done-resolved-and-closed-archive) | Done, resolved, and won't-do — kept for the reasoning |
 
+## 2026-11-30: mode-fitting paper for Bürgi, draft due 17 December; NoMoRe compared
+
+Dylan meets Hans-Beat Bürgi on 17 or 18 December 2026 and wants a draft paper on mode fitting by
+then. **Remind Dylan to start at the end of the week of 30 November (Friday 4 December), or in the
+week of 7 December at the latest.** Plan, NoMoRe notes and the crystal-force-field prior:
+`docs/TASK_ON_MODE_FITTING.md` §11. The comparison with NoMoRe is REPORT_ON_MODE_FITTING §7. The
+benzene X-ray data of Bürgi et al. (2002) were never deposited and Bürgi no longer has them; ask
+Spackman, Dittrich or Durham.
+
 ## START HERE (2026-11-18): J embedding stage 5, fragment HAR with surroundings, coded on `j-embedding`
 
 **Where the work is.** Branch `j-embedding`, worktree `~/tonto-wt/j-embedding`, release build in

@@ -444,7 +444,7 @@ distribution on $`[-1, 1]`$ has standard deviation $`1/\sqrt3 \approx 0.58`$, an
 It stops a correlation the data do not determine from drifting to an unphysical value, and says
 nothing about how large the coupling is. §5 shows that the urea results do not depend on it. A
 Hessian that includes the molecule's surroundings would give nonzero targets $`\rho^0_{pq}`$ from (15),
-with physical content; Tonto does not do this yet (§7).
+with physical content; Tonto does not do this yet (§7, §8).
 
 **How the restraints stay linear.** The restraint is on $`\Sigma_{pq}`$, which is linear in the parameters,
 not on $`\rho_{pq}`$, which is not. Its uncertainty $`\sigma_{pq}`$ uses the scales $`c_p`$ and $`c_q`$ of the current Σ, and these are
@@ -1008,7 +1008,7 @@ modes, and the amplitude refined for the isolated molecule with the frequency it
 - **The large C=O-bend amplitude is not that bend's vibration.** It implies about 200 cm⁻¹, where
   the crystal has lattice modes only. It stands for motion the model otherwise lacks.
 - **A better restraint target for the wags** is the crystal's harmonic amplitude, from an INS
-  frequency or a periodic Hessian, instead of no restraint at all (§7).
+  frequency or a periodic Hessian, instead of no restraint at all (§7, §8).
 
 ### Urea: the rigid-body tensors
 
@@ -1080,7 +1080,86 @@ density into atoms. The theory, keywords, procedures and results are in
 `docs/REPORT_ON_TC_TLS.md`.
 
 
-## 7. What is not done yet, and directions
+## 7. Comparison with normal-mode refinement (NoMoRe)
+
+Normal-mode refinement, NoMoRe (Hoser and Madsen, 2016; Butkiewicz et al., 2025), also builds the
+ADPs from calculated normal modes and refines only a few numbers against the diffraction data.
+Its first test was urea at 123 K, against the X-ray data of Birkedal et al. (2004), so it can be
+set beside §5.
+
+**The model.** A periodic DFT calculation of the whole unit cell (CRYSTAL, B3LYP, no dispersion
+correction) gives the normal modes at the Γ point, the centre of the Brillouin zone: $`3n`$ modes
+for the $`n`$ atoms of the cell, each with a frequency $`\omega_j`$ and a fixed shape. Let
+$`\mathbf{l}_{ij}`$ be the motion of atom $`i`$ in mode $`j`$ of the cell, normalised as in §1.5.
+Each frequency is multiplied by a scale factor $`s_j`$, and the ADP is (7) summed over every mode
+of the cell:
+
+```math
+U_i = \sum_{j=1}^{3n} \mathbf{l}_{ij}\mathbf{l}_{ij}^{\mathsf T}\, \langle Q_j^2\rangle\big|_{s_j\omega_j} / m_i , \qquad (17)
+```
+
+with $`\langle Q_j^2\rangle`$ from (6) at the scaled frequency $`s_j\omega_j`$. Different modes are uncorrelated.
+The refined parameters are the scale factors of the lowest modes, symmetry-related modes sharing
+one, and one common scale factor for the other modes below 500 cm⁻¹. For urea ($`Z = 2`$, 48 modes)
+that is eight scale factors and the common one. The mode shapes are never refined. At the Γ
+point the three acoustic modes, translations of the whole crystal, have zero frequency; they are
+started at 50 cm⁻¹ and refined. In the original method the atoms are spherical; AAM_NoMoRe
+(Butkiewicz et al., 2025) uses aspherical form factors computed beforehand, by HAR or from a
+databank, and read from a `.tsc` file.
+
+**What is the same.**
+
+- **The refined numbers are mode amplitudes.** By (6), a scaled frequency $`s_k\omega_k`$ and the
+  amplitude $`a_k`$ of §1.7 determine each other, so refining $`s_k`$ is refining $`a_k`$. A frequency
+  keeps the amplitude positive by construction, where Tonto uses a restraint (§2.4).
+- **The stiff modes are fixed by the calculation,** as $`U^{\rm high}`$ is here.
+- **The hydrogen ADPs come from the motion model,** with no extra parameters for them, and come
+  out close to neutron.
+- **Free ADPs fit better.** For urea NoMoRe gives wR2 0.096–0.104 against 0.081 for free ADPs, both
+  with spherical atoms; here free ADPs are significantly better than every motion model by
+  Hamilton's test (§5).
+
+**What differs.**
+
+| | NoMoRe | this model |
+|---|---|---|
+| whole-molecule motion | lattice modes of the cell at the Γ point, with fixed shapes; acoustic modes started at 50 cm⁻¹ | TLS, refined freely: 8 parameters on urea's site |
+| internal modes | from the periodic Hessian of the crystal | from a molecular Hessian: isolated molecule, cluster charges or a cluster |
+| coupling of internal and whole-molecule motion | fixed by the periodic mode shapes | refined as $`C_t`$ and $`C_\lambda`$, held toward 0 (§1.8) |
+| mixing of soft modes | none | refined as $`\Sigma_Q`$ |
+| refined motion parameters, urea | 9 | 8 (TLS + U^high) to 11 (3 soft, correlated) |
+| parameters | frequencies, not linear in the ADPs | elements of Σ, linear, with a positivity restraint |
+| atoms | spherical, or fixed aspherical form factors | Hirshfeld atoms from a density recomputed as the refinement proceeds |
+| derivatives | numerical; frequencies and positions refined in separate blocks in the original program, together in AAM_NoMoRe | analytic, one full matrix |
+| choosing a model | wR2, R1 | GoF, Hamilton's test, AIC, BIC, $`p_{\rm eff}`$ |
+| further results | heat capacity from the refined frequencies | none yet |
+
+**Urea, side by side.** With twelve refined modes, the mean similarity index of the hydrogen ADPs
+to neutron is 1.00 from the B3LYP/6-31G(d,p) modes and 0.85 from B3LYP/TZP. Here it is 0.43–0.88
+per hydrogen with TLS + U^high, and 0.20–0.48 with three correlated soft modes in a crystal
+environment (§5). The two refinements use different selections of the same measurement (1045 and
+817 reflections) and different weights, so only the ADPs, not the fits, can be compared.
+
+**The same motion, found both ways.** NoMoRe's urea modes 4 and 5, at 41 and 63 cm⁻¹ in the
+calculation, combine the out-of-plane deformation of the NH₂ groups with libration about the C=O
+axis, so that the hydrogens move out of the plane less than libration alone would carry them.
+They refine to 72 and 91 cm⁻¹, against 71 cm⁻¹ from inelastic neutron scattering (Lefebvre et al.,
+1975). Here the same motion appears as the correlation $`\rho = -0.51(14)`$ between the first NH₂ wag
+and libration about C=O ("Urea: correlations"): NoMoRe takes the coupling from the periodic
+calculation, this model refines it.
+
+**What each can take from the other.** The periodic modes carry what an isolated-molecule Hessian
+lacks: the coupling of the molecule's internal motion to its neighbours, and a crystal force field
+in which the NH₂ wags are real, not imaginary. From them the covariance of the cell's displacements
+follows by (6) and (7), cross terms included. Restricted to one molecule and expressed in its
+coordinates $`(\mathbf{t}, \boldsymbol\lambda, Q_1, \dots, Q_K)`$, it gives targets for every block of Σ in (11), $`C_t`$,
+$`C_\lambda`$ and $`\Sigma_Q`$ included, and a $`U^{\rm high}`$ for the crystal (§8). In the other
+direction, TLS is the mean-square motion of a rigid molecule averaged over all the phonons,
+whatever their dispersion; NoMoRe at the Γ point approximates that average with fixed lattice-mode
+shapes, which its authors give as the likely reason its fit falls short of free ADPs.
+
+
+## 8. What is not done yet, and directions
 
 - The restraint-width check and the RI-J/COSX check of the correlations section, repeated with
   spherical functions.
@@ -1088,6 +1167,9 @@ density into atoms. The theory, keywords, procedures and results are in
 - T, L and S reported at the centre of reaction as well as at the centre of mass.
 - An ORCA Hessian reader.
 - One TLS group per fragment only; no segmented (attached-group) TLS.
+- Targets for Σ, and $`U^{\rm high}`$, from a periodic force field. The Γ-point modes of a crystal
+  calculation, as used by NoMoRe (§7), give the covariance of one molecule's coordinates with its
+  coupling to the neighbours, where the restraints now hold the cross terms toward 0 (§2.4).
 - Correlation targets from a Hessian that includes the surroundings. A cluster or crystal Hessian
   projected onto $`(\mathbf{t}, \boldsymbol\lambda, Q_1, \dots, Q_K)`$ gives a full harmonic $`\Sigma^0`$, through (6) as a function
   of that matrix. Its off-diagonal elements would replace the target 0 of the cross-term restraint
@@ -1143,3 +1225,11 @@ further experimental errors to keep in mind (Jayatilaka and Dittrich, 2008). The
 - A. E. Whitten and M. A. Spackman, *Acta Cryst.* B62, 875 (2006): the S12 similarity index.
 - M. R. Johnson, K. Parlinski, I. Natkaniec and B. S. Hudson, *Chem. Phys.* 291, 53 (2003): INS and
   periodic DFT of crystalline urea.
+- A. A. Hoser and A. Ø. Madsen, *Acta Cryst.* A72, 206 (2016): normal-mode refinement (NoMoRe),
+  theory and urea; A73, 102 (2017): L-alanine, naphthalene and xylitol.
+- H. Butkiewicz, M. Chodkiewicz, A. Ø. Madsen and A. A. Hoser, *IUCrJ* 12, 123 (2025): NoMoRe with
+  aspherical atoms (AAM_NoMoRe).
+- H. Birkedal, D. Madsen, R. H. Mathiesen, K. Knudsen, H.-P. Weber, P. Pattison and
+  D. Schwarzenbach, *Acta Cryst.* A60, 371 (2004): urea, synchrotron X-ray data, 123 K.
+- J. Lefebvre, M. More, P. Fouret, B. Hennion and R. Currat, *J. Phys. C* 8, 2011 (1975): urea,
+  lattice dynamics from inelastic neutron scattering.
