@@ -38,86 +38,103 @@ extended (§4). The nuclear-wavefunction ideas discussed earlier are not part of
 
 ## 2. Notation
 
-Cartesian throughout. N atoms, masses m_i. Wilson, Decius and Cross: mass-weighted Cartesian
-displacements q = l Q, so the Cartesian displacement of atom i in normal coordinate Q_k is
-x_i = l_ik Q_k / √m_i.
+Cartesian throughout. $`N`$ atoms, masses $`m_i`$. Wilson, Decius and Cross: mass-weighted Cartesian
+displacements $`\mathbf{q} = \mathbf{l}\,\mathbf{Q}`$, so the Cartesian displacement of atom $`i`$ in normal coordinate $`Q_k`$ is
+$`\mathbf{x}_i = \mathbf{l}_{ik}\, Q_k / \sqrt{m_i}`$.
 
-A set of m **generalised coordinates** Q (6 rigid-body plus k internal) moves atom i by
+A set of $`m`$ **generalised coordinates** $`\mathbf{Q}`$ (6 rigid-body plus $`k`$ internal) moves atom $`i`$ by
 
-    u_i = B_i Q,            B_i a 3 × m matrix,
+```math
+\mathbf{u}_i = B_i\,\mathbf{Q}, \qquad B_i \text{ a } 3\times m \text{ matrix,}
+```
 
-and if Q has thermal covariance Σ = ⟨Q Qᵀ⟩ (m × m, symmetric, positive semidefinite) then
+and if $`\mathbf{Q}`$ has thermal covariance $`\Sigma = \langle \mathbf{Q}\mathbf{Q}^{\mathsf T}\rangle`$ ($`m\times m`$, symmetric, positive semidefinite) then
 
-    U_i = ⟨u_i u_iᵀ⟩ = B_i Σ B_iᵀ.                                        (1)
+```math
+U_i = \langle \mathbf{u}_i \mathbf{u}_i^{\mathsf T}\rangle = B_i\, \Sigma\, B_i^{\mathsf T} . \qquad (1)
+```
 
-Everything below is a choice of the columns of B_i and of what in Σ is refined, fixed or
-restrained. For the rigid-body columns B is geometry; for the internal columns B_i = l_i/√m_i.
+Everything below is a choice of the columns of $`B_i`$ and of what in $`\Sigma`$ is refined, fixed or
+restrained. For the rigid-body columns $`B_i`$ is geometry; for the internal columns $`B_i = \mathbf{l}_i/\sqrt{m_i}`$.
 
 
 ## 3. Theory
 
 ### 3.1 Rigid-body motion: T, L and S
 
-A rigid body displaces atom i by a translation t and a small rotation λ about an origin:
+A rigid body displaces atom $`i`$ by a translation $`\mathbf{t}`$ and a small rotation $`\boldsymbol{\lambda}`$ about an origin:
 
-    u_i = t + λ × r_i = t + A_i λ,     A_i = [[0, z_i, −y_i], [−z_i, 0, x_i], [y_i, −x_i, 0]],
+```math
+\mathbf{u}_i = \mathbf{t} + \boldsymbol{\lambda}\times\mathbf{r}_i = \mathbf{t} + A_i\,\boldsymbol{\lambda}, \qquad
+A_i = \begin{pmatrix} 0 & z_i & -y_i \\ -z_i & 0 & x_i \\ y_i & -x_i & 0 \end{pmatrix},
+```
 
-with r_i = (x_i, y_i, z_i) measured from the origin. So the rigid-body block of B_i is [1 | A_i],
+with $`\mathbf{r}_i = (x_i, y_i, z_i)`$ measured from the origin. So the rigid-body block of $`B_i`$ is $`[\,1 \mid A_i\,]`$,
 and with
 
-    T = ⟨t tᵀ⟩  (Å²),   L = ⟨λ λᵀ⟩  (rad²),   S = ⟨λ tᵀ⟩  (Å rad),
+```math
+T = \langle \mathbf{t}\mathbf{t}^{\mathsf T}\rangle \;(\text{Å}^2), \qquad
+L = \langle \boldsymbol{\lambda}\boldsymbol{\lambda}^{\mathsf T}\rangle \;(\text{rad}^2), \qquad
+S = \langle \boldsymbol{\lambda}\mathbf{t}^{\mathsf T}\rangle \;(\text{Å rad}),
+```
 
 equation (1) gives the Schomaker–Trueblood formula
 
-    U_i = T + A_i L A_iᵀ + A_i S + Sᵀ A_iᵀ.                                 (2)
+```math
+U_i = T + A_i L A_i^{\mathsf T} + A_i S + S^{\mathsf T} A_i^{\mathsf T} . \qquad (2)
+```
 
 Three facts about (2) that the refinement has to respect:
 
-- **The trace of S is not determined.** Adding c to the three diagonal elements of S adds
-  c (A_i + A_iᵀ) = 0 to every U_i, because A_i is antisymmetric. This is a property of the second
+- **The trace of S is not determined.** Adding $`c`$ to the three diagonal elements of $`S`$ adds
+  $`c\,(A_i + A_i^{\mathsf T}) = 0`$ to every $`U_i`$, because $`A_i`$ is antisymmetric. This is a property of the second
   moments of any rigid body, not of the scattering model, and no Bragg experiment can see it.
-  Nothing wanted depends on it either (U_i, mean positions, libration corrections to bond lengths).
-  Convention: tr S = 0. So 21 parameters become 20.
+  Nothing wanted depends on it either ($`U_i`$, mean positions, libration corrections to bond lengths).
+  Convention: $`\mathrm{tr}\,S = 0`$. So 21 parameters become 20.
 - **T and S depend on the origin; L does not.** Fix the origin. The usual choice is the one that
-  makes S symmetric, the "centre of reaction". Refine about the centre of mass, report at the centre
+  makes $`S`$ symmetric, the "centre of reaction". Refine about the centre of mass, report at the centre
   of reaction.
 - **Degenerate geometries.** A linear molecule has no libration about its axis. Small or nearly
-  linear molecules determine L poorly, and L and T trade off. A planar molecule is fine.
+  linear molecules determine $`L`$ poorly, and $`L`$ and $`T`$ trade off. A planar molecule is fine.
 
-Everything else about the TLS fit is ordinary linear least squares: 6N equations in 20 unknowns,
+Everything else about the TLS fit is ordinary linear least squares: $`6N`$ equations in 20 unknowns,
 well posed for any non-linear molecule with four or more atoms not all near one axis.
 
 ### 3.2 Internal modes from a Hessian
 
-Given the Cartesian Hessian H (3N × 3N, atomic units) at the molecule's geometry:
+Given the Cartesian Hessian $`H`$ ($`3N\times 3N`$, atomic units) at the molecule's geometry:
 
-1. Mass-weight: H' = M^(−1/2) H M^(−1/2), M = diag(m_i, m_i, m_i).
-2. Build the six rigid-body vectors in mass-weighted coordinates: √m_i ê_α for the translations,
-   √m_i ê_α × (r_i − r_com) for the rotations; orthonormalise them (Gram–Schmidt).
-3. Project them out: P = 1 − Σ_v v vᵀ, H'' = P H' P. This imposes the Eckart–Sayvetz conditions:
+1. Mass-weight: $`H' = M^{-1/2} H M^{-1/2}`$, with $`M`$ the diagonal matrix holding each $`m_i`$ three times.
+2. Build the six rigid-body vectors in mass-weighted coordinates: $`\sqrt{m_i}\,\hat{\mathbf{e}}_\alpha`$ for the translations,
+   $`\sqrt{m_i}\,\hat{\mathbf{e}}_\alpha\times(\mathbf{r}_i - \mathbf{r}_{\rm com})`$ for the rotations; orthonormalise them (Gram–Schmidt).
+3. Project them out: $`P = 1 - \sum_{\mathbf{v}} \mathbf{v}\mathbf{v}^{\mathsf T}`$, $`H'' = P H' P`$. This imposes the Eckart–Sayvetz conditions:
    the remaining modes carry no net linear or angular momentum.
-4. Diagonalise H'': six eigenvalues are zero (a check on the input), the rest are ω_k², with
-   eigenvectors l_k.
+4. Diagonalise $`H''`$: six eigenvalues are zero (a check on the input), the rest are $`\omega_k^2`$, with
+   eigenvectors $`\mathbf{l}_k`$.
 
-The thermal mean-square amplitude of mode k at temperature T is
+The thermal mean-square amplitude of mode $`k`$ at temperature $`\Theta`$ ($`k_B`$ Boltzmann's constant) is
 
-    ⟨Q_k²⟩ = (ħ / 2ω_k) coth(ħω_k / 2k_B T),                               (3)
+```math
+\langle Q_k^2\rangle = \frac{\hbar}{2\omega_k}\coth\!\left(\frac{\hbar\omega_k}{2k_B\Theta}\right), \qquad (3)
+```
 
-and its contribution to atom i's ADP is l_ik l_ikᵀ ⟨Q_k²⟩ / m_i. In atomic units (ħ = 1) this is
+and its contribution to atom $`i`$'s ADP is $`\mathbf{l}_{ik}\mathbf{l}_{ik}^{\mathsf T}\langle Q_k^2\rangle/m_i`$. In atomic units ($`\hbar = 1`$) this is
 exactly `MULTI_T_ADP:amplitude`.
 
-**At one temperature, amplitude and frequency are the same parameter**: (3) is monotonic in ω_k,
-so refining ⟨Q_k²⟩ or ω_k is a choice of variable. They separate only with data at several
-temperatures: if the refined ⟨Q_k²⟩ follows (3) with one ω_k, the mode is harmonic with that
+**At one temperature, amplitude and frequency are the same parameter**: (3) is monotonic in $`\omega_k`$,
+so refining $`\langle Q_k^2\rangle`$ or $`\omega_k`$ is a choice of variable. They separate only with data at several
+temperatures: if the refined $`\langle Q_k^2\rangle`$ follows (3) with one $`\omega_k`$, the mode is harmonic with that
 frequency; if not, it is anharmonic or mixed with the lattice. (Bürgi and Capelli did exactly this
 with multi-temperature data.)
 
-**Soft and stiff.** Split the 3N−6 modes at a frequency ω_c (about 200 cm⁻¹ to start; §3.6 decides
+**Soft and stiff.** Split the $`3N-6`$ modes at a frequency $`\omega_c`$ (about 200 cm⁻¹ to start; §3.6 decides
 the number of soft modes from the data). The stiff ones are computed once and fixed:
 
-    U_i^high = Σ_{ω_k > ω_c} l_ik l_ikᵀ ⟨Q_k²⟩ / m_i.                       (4)
+```math
+U_i^{\rm high} = \sum_{\omega_k > \omega_c} \mathbf{l}_{ik}\mathbf{l}_{ik}^{\mathsf T}\, \langle Q_k^2\rangle / m_i . \qquad (4)
+```
 
-Above about 500 cm⁻¹, coth → 1 and (4) is zero-point motion, nearly independent of temperature.
+Above about 500 cm⁻¹, $`\coth \to 1`$ and (4) is zero-point motion, nearly independent of temperature.
 Its size, for pure hydrogen motion at 3000 cm⁻¹ (stretch) and 1300 cm⁻¹ (bends):
 about 0.006 Å² along the bond and 0.013 Å² across it. That is a third of a typical hydrogen ADP
 and cannot be left out. For heavy atoms it is 0.001–0.003 Å², about an esd. This is what SHADE
@@ -132,49 +149,53 @@ refining amplitudes.
 
 ### 3.3 The full model: one covariance matrix
 
-Take m = 6 + k generalised coordinates: the rigid-body six and the k softest internal modes. Then
-U_i = U_i^high + B_i Σ B_iᵀ, with Σ partitioned
+Take $`m = 6 + k`$ generalised coordinates: the rigid-body six and the $`k`$ softest internal modes. Then
+$`U_i = U_i^{\rm high} + B_i\Sigma B_i^{\mathsf T}`$, with $`\Sigma`$ partitioned
 
-         ⎡ T    Sᵀ   C_tᵀ ⎤
-    Σ =  ⎢ S    L    C_λᵀ ⎥
-         ⎣ C_t  C_λ  Σ_int ⎦
+```math
+\Sigma = \begin{pmatrix} T & S^{\mathsf T} & C_t^{\mathsf T} \\ S & L & C_\lambda^{\mathsf T} \\ C_t & C_\lambda & \Sigma_{\rm int} \end{pmatrix} .
+```
 
-- T, L, S: as in §3.1 (20 parameters after tr S = 0).
-- Σ_int (k × k): diagonal entries are the soft-mode amplitudes ⟨Q_k²⟩; off-diagonal entries are
+- $`T`$, $`L`$, $`S`$: as in §3.1 (20 parameters after $`\mathrm{tr}\,S = 0`$).
+- $`\Sigma_{\rm int}`$ ($`k\times k`$): diagonal entries are the soft-mode amplitudes $`\langle Q_k^2\rangle`$; off-diagonal entries are
   the mixing between soft modes. Near-degenerate soft modes are exactly the ones a Hessian gets
   least right, so refining the mixing lets the data correct the mode shapes within the soft
   subspace, which is the only sense in which "refining the form of the modes" is determined by the
-  data. Refining the 3N components of each shape is not; it is free U again.
-- C_t, C_λ (k × 3 each): correlation of each soft mode with translation and libration. Physical:
+  data. Refining the $`3N`$ components of each shape is not; it is free U again.
+- $`C_t`$, $`C_\lambda`$ ($`k\times 3`$ each): correlation of each soft mode with translation and libration. Physical:
   a torsion couples to the libration about the same axis.
 
-Σ must be positive semidefinite (§3.7 says how), and there may be exact null directions besides
-tr S, for instance a soft mode that coincides at every atom with a rigid-body field; those are
-handled as tr S is.
+$`\Sigma`$ must be positive semidefinite (§3.7 says how), and there may be exact null directions besides
+$`\mathrm{tr}\,S`$, for instance a soft mode that coincides at every atom with a rigid-body field; those are
+handled as $`\mathrm{tr}\,S`$ is.
 
-Parameter count: m(m+1)/2 − 1 for the full Σ; 20 + k if only the soft-mode amplitudes are refined
-(Σ_int diagonal, C_t = C_λ = 0).
+Parameter count: $`m(m+1)/2 - 1`$ for the full $`\Sigma`$; $`20 + k`$ if only the soft-mode amplitudes are refined
+($`\Sigma_{\rm int}`$ diagonal, $`C_t = C_\lambda = 0`$).
 
 ### 3.4 Refining against the structure factors
 
-The structure factor depends on U_i through the Debye–Waller factor, and Tonto already forms
-∂F/∂U_i for every atom. The model's derivatives are the chain rule:
+The structure factor depends on $`U_i`$ through the Debye–Waller factor, and Tonto already forms
+$`\partial F/\partial U_i`$ for every atom. The model's derivatives are the chain rule:
 
-    ∂F/∂Σ_pq = Σ_i Σ_ab (∂F/∂U_i,ab) (∂U_i,ab/∂Σ_pq),     ∂U_i/∂Σ_pq = sym(B_i,·p B_i,·qᵀ),
+```math
+\frac{\partial F}{\partial \Sigma_{pq}} = \sum_i \sum_{ab} \frac{\partial F}{\partial U_{i,ab}}\, \frac{\partial U_{i,ab}}{\partial \Sigma_{pq}}, \qquad
+\frac{\partial U_i}{\partial \Sigma_{pq}} = \mathrm{sym}\bigl(B_{i,\cdot p}\, B_{i,\cdot q}^{\mathsf T}\bigr),
+```
 
-where the second factor is a constant matrix for fixed geometry. In matrix form: if dF is the
-present n_refl × n_pADP derivative matrix, the model's is dF · J, with J the constant
-n_pADP × n_model Jacobian (identity on the positional parameters, the B_i products on the ADP
-rows). B_i depends weakly on the positions being refined; the Gauss–Newton iteration takes care of
-that. Parameters refined together: positions, Σ, scale, extinction, as now. Fix tr S = 0 and the
+where the second factor is a constant matrix for fixed geometry; $`B_{i,\cdot p}`$ is column $`p`$ of $`B_i`$ and
+$`\mathrm{sym}(X) = (X + X^{\mathsf T})/2`$ for $`p \ne q`$. In matrix form: if dF is the
+present $`n_{\rm refl}\times n_{\rm pADP}`$ derivative matrix, the model's is dF · J, with J the constant
+$`n_{\rm pADP}\times n_{\rm model}`$ Jacobian (identity on the positional parameters, the $`B_i`$ products on the ADP
+rows). $`B_i`$ depends weakly on the positions being refined; the Gauss–Newton iteration takes care of
+that. Parameters refined together: positions, $`\Sigma`$, scale, extinction, as now. Fix $`\mathrm{tr}\,S = 0`$ and the
 origin, or the normal matrix is singular.
 
 ### 3.5 How many parameters this is
 
-The point of comparison is the 6N free U_ij refined today (9N parameters with positions; the
-positions are the same in both models and are left out). Full Σ against 6N:
+The point of comparison is the $`6N`$ free $`U_{ij}`$ refined today ($`9N`$ parameters with positions; the
+positions are the same in both models and are left out). Full $`\Sigma`$ against $`6N`$:
 
-| N atoms | 6N  | k_max with full Σ | parameters at k_max | 20 + k, amplitudes only, k_max |
+| $`N`$ atoms | $`6N`$ | $`k_{\max}`$ with full $`\Sigma`$ | parameters at $`k_{\max}`$ | $`20 + k`$, amplitudes only, $`k_{\max}`$ |
 |---------|-----|-------------------|---------------------|--------------------------------|
 | 5       | 30  | 1                 | 27                  | 10                             |
 | 10      | 60  | 4                 | 54                  | 40                             |
@@ -184,46 +205,47 @@ positions are the same in both models and are left out). Full Σ against 6N:
 | 50      | 300 | 18                | 299                 | 280                            |
 
 For a typical 20-atom molecule, nine soft modes with full mixing is still fewer parameters than
-today's free refinement; in practice k will be 2–4. The table shows only that the model is never
+today's free refinement; in practice $`k`$ will be 2–4. The table shows only that the model is never
 more parametrised than the present one; the real observation count is the number of reflections.
-If hydrogens are refined isotropically today, the 6N column shrinks by 5 per hydrogen and the
+If hydrogens are refined isotropically today, the $`6N`$ column shrinks by 5 per hydrogen and the
 conclusion holds.
 
 ### 3.6 Choosing the number of soft modes: Hamilton, AIC and BIC
 
-Adding a mode always lowers the weighted residual χ² = Σ_h w_h (F_obs,h − F_calc,h)². The question
+Adding a mode always lowers the weighted residual $`\chi^2 = \sum_h w_h (F_{{\rm obs},h} - F_{{\rm calc},h})^2`$. The question
 is whether it lowers it by more than noise would. Three standard answers, all for the same Gaussian
-least-squares likelihood (−2 ln L = χ² + constant, when the σ_h are known):
+least-squares likelihood ($`-2\ln\mathcal{L} = \chi^2`$ + constant, when the $`\sigma_h`$ are known):
 
-- **AIC** (Akaike): choose the model with the smallest χ² + 2p, where p is the number of refined
+- **AIC** (Akaike): choose the model with the smallest $`\chi^2 + 2p`$, where $`p`$ is the number of refined
   parameters. It estimates how well the model would predict new data. Rule: one more parameter must
-  lower χ² by more than 2.
-- **BIC** (Schwarz): smallest χ² + p ln n, n the number of reflections. It approximates the
-  posterior probability of the model. For 1000–8000 reflections ln n is 7–9, so BIC is stricter
+  lower $`\chi^2`$ by more than 2.
+- **BIC** (Schwarz): smallest $`\chi^2 + p\ln n`$, $`n`$ the number of reflections. It approximates the
+  posterior probability of the model. For 1000–8000 reflections $`\ln n`$ is 7–9, so BIC is stricter
   than AIC and leans toward fewer modes.
-- **Hamilton's R-factor ratio test**: for the model with fewer parameters, ℛ = wR₁/wR₂ ≥ 1; the extra
-  b parameters are justified at significance α if ℛ exceeds ℛ_{b,n−p,α} = √(1 + b F_{b,n−p,α}/(n−p)).
-  It is the F test in R-factor clothing. For one parameter at α = 0.05 and large n−p, F ≈ 3.84, so
-  Hamilton sits between AIC (2) and BIC (ln n).
+- **Hamilton's R-factor ratio test**: for the model with fewer parameters, $`\mathcal{R} = wR_1/wR_2 \ge 1`$; the extra
+  $`b`$ parameters are justified at significance $`\alpha`$ if $`\mathcal{R}`$ exceeds
+  $`\mathcal{R}_{b,n-p,\alpha} = \sqrt{1 + b\,F_{b,n-p,\alpha}/(n-p)}`$.
+  It is the F test in R-factor clothing. For one parameter at $`\alpha = 0.05`$ and large $`n-p`$, $`F \approx 3.84`$, so
+  Hamilton sits between AIC (2) and BIC ($`\ln n`$).
 
 Procedure: add the next lowest mode, refine, compute the criterion, stop when it stops improving.
-Nested models only (each model contains the one before). With restraints (§3.7) p must be the
-*effective* number of parameters, tr[A(A+W)⁻¹], not the count. Tonto's GoF² is χ²/(n − p) and should
-use the same p; see `docs/TASK_GOF2_NOT_CHI2.md`.
+Nested models only (each model contains the one before). With restraints (§3.7) $`p`$ must be the
+*effective* number of parameters, $`\mathrm{tr}[A(A+W)^{-1}]`$, not the count. Tonto's GoF² is $`\chi^2/(n - p)`$ and should
+use the same $`p`$; see `docs/TASK_GOF2_NOT_CHI2.md`.
 
-A later refinement of this: make all 3N−6 modes candidates, fix every amplitude at its harmonic
+A later refinement of this: make all $`3N-6`$ modes candidates, fix every amplitude at its harmonic
 value, and refine only the *excess* amplitudes with an L1 penalty (basis pursuit). Sparsity in the
-excess is the right prior, since most modes are stiff and well predicted. It needs ⟨Q²⟩ ≥ 0 (non-
-negative sparse regression) and, with mixing, a positive-semidefinite low-rank fit with a nuclear-
-norm penalty. Tonto's Gauss–Newton loop does not solve L1 problems; the practical route is
+excess is the right prior, since most modes are stiff and well predicted. It needs $`\langle Q^2\rangle \ge 0`$ (non-negative
+sparse regression) and, with mixing, a positive-semidefinite low-rank fit with a nuclear-norm
+penalty. Tonto's Gauss–Newton loop does not solve L1 problems; the practical route is
 iteratively reweighted ridge, which §3.7 provides. Not for the first version.
 
 ### 3.7 Why the two-step method is worse, and why not TLS plus free U
 
-**Two-step (refine U_ij, then fit T, L, S to them)** is Schomaker and Trueblood's original
-procedure and is what THMA and PLATON do. It treats the refined U_ij as data, equal weighted or
+**Two-step (refine $`U_{ij}`$, then fit T, L, S to them)** is Schomaker and Trueblood's original
+procedure and is what THMA and PLATON do. It treats the refined $`U_{ij}`$ as data, equal weighted or
 weighted by their esds, and drops their correlations with each other, with the positions and with
-the scale. If the second step used the full covariance matrix of the U_ij the two methods would
+the scale. If the second step used the full covariance matrix of the $`U_{ij}`$ the two methods would
 agree to first order (Gauss–Markov); nobody does that. The direct refinement weights everything by
 the diffraction data and gives T, L and S honest esds. It also forbids non-positive-definite U for
 weak scatterers. The two-step method keeps one role: as the diagnostic. A free refinement followed
@@ -233,17 +255,19 @@ absorb part of the error. So: free refinement first to decide the segments and s
 constrained refinement for the final parameters, Hamilton or AIC between them.
 
 **TLS plus free U together**, letting the eigenvalue filter remove what is undetermined, does not
-work, and the reason is that the degeneracy is exact, not small. Write U_i = U_i^high + A_i p + ΔU_i
-(p the TLS parameters, ΔU_i free). For any δ,
+work, and the reason is that the degeneracy is exact, not small. Write $`U_i = U_i^{\rm high} + A_i\,\mathbf{p} + \Delta U_i`$
+($`\mathbf{p}`$ the TLS parameters, $`\Delta U_i`$ free). For any $`\boldsymbol{\delta}`$,
 
-    p → p + δ,    ΔU_i → ΔU_i − A_i δ
+```math
+\mathbf{p} \to \mathbf{p} + \boldsymbol{\delta}, \qquad \Delta U_i \to \Delta U_i - A_i\,\boldsymbol{\delta}
+```
 
-leaves every U_i and every structure factor unchanged. The normal matrix has a 20-dimensional null
-space whatever the data. Filtering gives the right total U_i (what a free refinement gives) but the
-split between p and ΔU is set by the pseudo-inverse, which picks the shift with no component along
+leaves every $`U_i`$ and every structure factor unchanged. The normal matrix has a 20-dimensional null
+space whatever the data. Filtering gives the right total $`U_i`$ (what a free refinement gives) but the
+split between $`\mathbf{p}`$ and $`\Delta U`$ is set by the pseudo-inverse, which picks the shift with no component along
 the null vectors; those mix T (Å²), L (rad²), S and U, so the split depends on the units and the
 starting values. T, L, S would be meaningless, and nothing is gained for the ADPs. What makes
-"rigid where the data cannot say otherwise, free where they can" well posed is a *penalty* on ΔU,
+"rigid where the data cannot say otherwise, free where they can" well posed is a *penalty* on $`\Delta U`$,
 not a filter: that is the restraint of §3.8, and it is how macromolecular codes do TLS with
 residual B factors.
 
@@ -251,26 +275,30 @@ residual B factors.
 
 **What the filter does.** Each least-squares cycle solves the normal equations
 
-    A δ = b,    A = Dᵀ w D,   b = Dᵀ w (F_obs − F_calc),
+```math
+A\,\boldsymbol{\delta} = \mathbf{b}, \qquad A = D^{\mathsf T} w\, D, \qquad \mathbf{b} = D^{\mathsf T} w\,(\mathbf{F}_{\rm obs} - \mathbf{F}_{\rm calc}),
+```
 
-for the parameter shifts δ, D being the derivative matrix. `MAT{REAL}:solve_ill_linear_equations_v1`
-diagonalises A = V diag(a_j) Vᵀ and forms the pseudo-inverse
+for the parameter shifts $`\boldsymbol{\delta}`$, $`D`$ being the derivative matrix. `MAT{REAL}:solve_ill_linear_equations_v1`
+diagonalises $`A = V\,\mathrm{diag}(a_j)\,V^{\mathsf T}`$ and forms the pseudo-inverse
 
-    A⁺ = Σ_{a_j > tol} v_j v_jᵀ / a_j,     δ = A⁺ b,
+```math
+A^{+} = \sum_{a_j > \rm tol} \mathbf{v}_j \mathbf{v}_j^{\mathsf T} / a_j, \qquad \boldsymbol{\delta} = A^{+}\mathbf{b},
+```
 
-with the directions v_j whose eigenvalue is at or below `near_0_tol` (10⁻³; also any negative one)
+with the directions $`\mathbf{v}_j`$ whose eigenvalue is at or below `near_0_tol` ($`10^{-3}`$; also any negative one)
 left out. The count of dropped directions is subtracted from the parameter count, and the covariance
-matrix of the parameters is GoF² A⁺.
+matrix of the parameters is $`\mathrm{GoF}^2 A^{+}`$.
 
 Three consequences:
 
 1. **Along a dropped direction the parameters do not move**, and their variance is reported as
-   zero. For an *exact* null direction (tr S; a symmetry-breaking combination of a special-position
+   zero. For an *exact* null direction ($`\mathrm{tr}\,S`$; a symmetry-breaking combination of a special-position
    atom's parameters) that is right. For a merely *poorly determined* direction (L against T in a
    nearly planar molecule; a soft-mode cross term the data barely see) the parameters are silently
    frozen at their starting values with no esd.
 2. **Which directions are dropped depends on the units of the parameters**, since the threshold is
-   applied to eigenvalues of A, and positions (bohr), U (bohr²), L (rad²) scale A differently. The
+   applied to eigenvalues of $`A`$, and positions (bohr), U (bohr²), L (rad²) scale $`A`$ differently. The
    same model in different units drops different directions.
 3. **Special positions.** `CRYSTAL:stabilize_asym_atom_shifts` averages each special-position
    atom's shift over its site stabiliser *after* the solve, so the shift is symmetric. The
@@ -282,49 +310,55 @@ Three consequences:
 
 **The restraint.** Minimise instead
 
-    S(p) = Σ_h w_h (F_obs,h − F_calc,h(p))² + (p − p₀)ᵀ W (p − p₀),          (5)
+```math
+S(\mathbf{p}) = \sum_h w_h \bigl(F_{{\rm obs},h} - F_{{\rm calc},h}(\mathbf{p})\bigr)^2 + (\mathbf{p} - \mathbf{p}_0)^{\mathsf T} W\, (\mathbf{p} - \mathbf{p}_0), \qquad (5)
+```
 
-where p₀ is a prior value for each parameter and W a symmetric non-negative weight matrix (zero
-rows for parameters with no prior). Linearising F_calc(p + δ) ≈ F_calc + D δ gives the normal
+where $`\mathbf{p}_0`$ is a prior value for each parameter and $`W`$ a symmetric non-negative weight matrix (zero
+rows for parameters with no prior). Linearising $`F_{\rm calc}(\mathbf{p} + \boldsymbol{\delta}) \approx F_{\rm calc} + D\boldsymbol{\delta}`$ gives the normal
 equations
 
-    (A + W) δ = b + W (p₀ − p),                                             (6)
+```math
+(A + W)\,\boldsymbol{\delta} = \mathbf{b} + W\,(\mathbf{p}_0 - \mathbf{p}), \qquad (6)
+```
 
-with covariance (A + W)⁻¹ (the Bayesian one; the frequentist covariance of the estimator is
-(A+W)⁻¹ A (A+W)⁻¹, and both should be printed while this is new) and effective number of
+with covariance $`(A + W)^{-1}`$ (the Bayesian one; the frequentist covariance of the estimator is
+$`(A+W)^{-1} A\, (A+W)^{-1}`$, and both should be printed while this is new) and effective number of
 parameters
 
-    p_eff = tr[(A + W)⁻¹ A],                                                (7)
+```math
+p_{\rm eff} = \mathrm{tr}\bigl[(A + W)^{-1} A\bigr], \qquad (7)
+```
 
-which replaces p in GoF², AIC, BIC and Hamilton. Reading: (5) is −2 ln of the posterior with a
-Gaussian prior of mean p₀ and covariance W⁻¹. A well-determined parameter ignores its prior
-(a_j ≫ w_j); a poorly determined one follows it (a_j ≪ w_j); nothing is frozen silently, nothing has
+which replaces $`p`$ in GoF², AIC, BIC and Hamilton. Reading: (5) is $`-2\ln`$ of the posterior with a
+Gaussian prior of mean $`\mathbf{p}_0`$ and covariance $`W^{-1}`$. A well-determined parameter ignores its prior
+($`a_j \gg w_j`$); a poorly determined one follows it ($`a_j \ll w_j`$); nothing is frozen silently, nothing has
 zero variance, and the choice is made per parameter in the parameter's own units.
 
-**The filter is a limiting case of (6):** W infinite along the dropped eigenvectors of A and zero
-elsewhere, with p₀ the current value. The generalisation is to make W finite and to choose it on
+**The filter is a limiting case of (6):** $`W`$ infinite along the dropped eigenvectors of $`A`$ and zero
+elsewhere, with $`\mathbf{p}_0`$ the current value. The generalisation is to make $`W`$ finite and to choose it on
 physical grounds:
 
-| use | p₀ | W |
+| use | $`\mathbf{p}_0`$ | $`W`$ |
 |-----|----|---|
-| soft-mode amplitudes | harmonic value from the Hessian, eq. (3) | 1/σ² with σ a fraction (say 50%) of the harmonic value |
-| soft-mode cross terms (C_t, C_λ, off-diagonal Σ_int) | 0 | weak, from the same σ and the TLS scale |
+| soft-mode amplitudes | harmonic value from the Hessian, eq. (3) | $`1/\sigma^2`$ with $`\sigma`$ a fraction (say 50%) of the harmonic value |
+| soft-mode cross terms ($`C_t`$, $`C_\lambda`$, off-diagonal $`\Sigma_{\rm int}`$) | 0 | weak, from the same $`\sigma`$ and the TLS scale |
 | T, L, S | none | 0 |
-| tr S | 0 | large (replaces the filter for this one direction) |
-| residual free ΔU_i (if ever used) | 0 | 1/σ_U² with σ_U about 0.002 Å² |
-| special positions | the symmetrised value P p | w (1 − P)ᵀ(1 − P), w large; P the stabiliser average |
-| ridge / L1 by reweighting | current value | λ I, or λ/|p_j| per parameter, iterated |
+| $`\mathrm{tr}\,S`$ | 0 | large (replaces the filter for this one direction) |
+| residual free $`\Delta U_i`$ (if ever used) | 0 | $`1/\sigma_U^2`$ with $`\sigma_U`$ about 0.002 Å² |
+| special positions | the symmetrised value $`P\mathbf{p}`$ | $`w\,(1 - P)^{\mathsf T}(1 - P)`$, $`w`$ large; $`P`$ the stabiliser average |
+| ridge / L1 by reweighting | current value | $`\lambda I`$, or $`\lambda/\lvert p_j\rvert`$ per parameter, iterated |
 
 The last-but-one row replaces `stabilize_asym_atom_shifts`: the shift comes out symmetric from
-the solve itself, the symmetry-breaking directions have variance 1/w → 0, and the symmetric ones
+the solve itself, the symmetry-breaking directions have variance $`1/w \to 0`$, and the symmetric ones
 have proper, finite esds. That is the proposed cure for the quartz Si esd, to be verified on that
-test. With W = 0 everywhere (6) reduces to today's solve, so the whole suite is the regression test
+test. With $`W = 0`$ everywhere (6) reduces to today's solve, so the whole suite is the regression test
 for step 0 in §5. Keep the eigenvalue filter as a fallback for exact null directions that no
 restraint names.
 
-**Positive semidefiniteness of Σ.** Not a restraint but a constraint. Cheapest: after each cycle,
-diagonalise Σ and set negative eigenvalues to zero (projection onto the PSD cone). Cleaner but more
-nonlinear: refine a Cholesky factor, Σ = C Cᵀ. Start with the projection.
+**Positive semidefiniteness of $`\Sigma`$.** Not a restraint but a constraint. Cheapest: after each cycle,
+diagonalise $`\Sigma`$ and set negative eigenvalues to zero (projection onto the PSD cone). Cleaner but more
+nonlinear: refine a Cholesky factor, $`\Sigma = CC^{\mathsf T}`$. Start with the projection.
 
 
 ## 4. What exists in Tonto
@@ -403,21 +437,21 @@ use it. The TLS algebra needs only positions, so it is not a `CRYSTAL` method.
 |-------|--------|-----------|
 | restrained solve, eq. (6)–(7): `solve_restrained_linear_equations(rhs, W, prior_shift, ans, covariance, n_eff)` | `MAT{REAL}` | pure linear algebra; beside `solve_ill_linear_equations_v1` |
 | projecting a set of vectors out of a symmetric matrix | `MAT{REAL}` | used by the Eckart step; general |
-| rigid-body fields `make_rigid_body_modes(B, origin)`: the [1 ∣ A_i] columns, optionally mass-weighted | `VEC{ATOM}` | needs positions and masses only; serves `MULTI_T_ADP` too if revived |
+| rigid-body fields `make_rigid_body_modes(B, origin)`: the $`[\,1 \mid A_i\,]`$ columns, optionally mass-weighted | `VEC{ATOM}` | needs positions and masses only; serves `MULTI_T_ADP` too if revived |
 | Eckart projection and the soft/stiff split: `make_eckart_modes(l, omega)`; `make_internal_ADPs(omega_c, T, U_high)`; ORCA `.hess` reader | `MOLECULE.PROP` | owns `.force_constants` and the normal modes already |
-| the model itself: a new type `MODE_ADP` with its module `mode_adp.foo`: B (3N × m), Σ, origin, mode labels and frequencies, U_high, temperature, prior Σ₀ and weights; `make_U`, the constant Jacobian `d_U_d_Sigma`, to/from the parameter vector, PSD projection, `put` (T, L, S at the centre of reaction, L eigenvalues in degrees², rms libration, mode amplitudes against their harmonic values) | new, depending on `VEC{ATOM}` and `MAT{REAL}` only | like `MULTI_T_ADP` but small, and independent of diffraction |
-| wiring: `adp_model=` keyword (`free`, `tls`, `tls+modes`), the Jacobian applied to dF (`dF · J`), Σ parameters in the refined vector, propagation of cov(Σ) to the atomic U esds (J cov Jᵀ), the per-step AIC/BIC/Hamilton line | `CRYSTAL` and `DIFFRACTION_DATA` | that is where the fit lives |
+| the model itself: a new type `MODE_ADP` with its module `mode_adp.foo`: $`B`$ ($`3N\times m`$), $`\Sigma`$, origin, mode labels and frequencies, $`U^{\rm high}`$, temperature, prior $`\Sigma_0`$ and weights; `make_U`, the constant Jacobian `d_U_d_Sigma`, to/from the parameter vector, PSD projection, `put` (T, L, S at the centre of reaction, L eigenvalues in degrees², rms libration, mode amplitudes against their harmonic values) | new, depending on `VEC{ATOM}` and `MAT{REAL}` only | like `MULTI_T_ADP` but small, and independent of diffraction |
+| wiring: `adp_model=` keyword (`free`, `tls`, `tls+modes`), the Jacobian applied to dF (`dF · J`), $`\Sigma`$ parameters in the refined vector, propagation of $`\mathrm{cov}(\Sigma)`$ to the atomic U esds ($`J\,\mathrm{cov}\,J^{\mathsf T}`$), the per-step AIC/BIC/Hamilton line | `CRYSTAL` and `DIFFRACTION_DATA` | that is where the fit lives |
 
 ### Procedures changed or added
 
 - `MAT{REAL}`: **new** `solve_restrained_linear_equations`; **new** `project_out_vectors`.
-- `DIFFRACTION_DATA.SET:solve_normal_equations(dF,sig,del)`: take W and p₀ − p; call the new
-  solver; `n_param_structure` becomes p_eff (eq. 7); covariance from (A+W)⁻¹. With W = 0 the result
+- `DIFFRACTION_DATA.SET:solve_normal_equations(dF,sig,del)`: take $`W`$ and $`\mathbf{p}_0 - \mathbf{p}`$; call the new
+  solver; `n_param_structure` becomes $`p_{\rm eff}`$ (eq. 7); covariance from $`(A+W)^{-1}`$. With $`W = 0`$ the result
   is today's to rounding.
 - `DIFFRACTION_DATA` type: restraint weights and priors; `adp_model`; the model-selection numbers.
 - `CRYSTAL:get_parameter_shifts_F` (both forms): multiply dF by J when `adp_model /= free`.
-- `CRYSTAL:LS_structure_fit`: build the model's parameter vector; after the solve, map Σ shifts back
-  to atomic U through J; esds through J cov Jᵀ.
+- `CRYSTAL:LS_structure_fit`: build the model's parameter vector; after the solve, map $`\Sigma`$ shifts back
+  to atomic U through $`J`$; esds through $`J\,\mathrm{cov}\,J^{\mathsf T}`$.
 - `CRYSTAL:stabilize_asym_atom_shifts`: unchanged at first; made redundant by the symmetry restraint
   row once that is verified on quartz, then removed.
 - `VEC{ATOM}`: **new** `make_rigid_body_modes`.
@@ -430,12 +464,12 @@ use it. The TLS algebra needs only positions, so it is not a `CRYSTAL` method.
 ### Steps, each with its check
 
 0. **DONE on `ls-jacobian`. Restraints in the solver** (independent of everything else). `MAT{REAL}` solver, the W and p₀
-   plumbing in `DIFFRACTION_DATA.SET`, p_eff. Check: with W = 0 the full suite is unchanged;
+   plumbing in `DIFFRACTION_DATA.SET`, $`p_{\rm eff}`$. Check: with $`W = 0`$ the full suite is unchanged;
    with the special-position restraint, quartz L1 gives the same Si position and a finite, sensible
    Si esd (the IO note says what to expect), and no other number moves beyond tolerance.
-   **0b. The Jacobian J**, dF · J, with isotropic hydrogens as its first use: one U_iso parameter per
+   **0b. The Jacobian J**, dF · J, with isotropic hydrogens as its first use: one $`U_{\rm iso}`$ parameter per
    such atom instead of three identical columns and three zero ones. Checks: the urea HAR above
-   converges in about 3 iterations instead of 16, to the same U_iso and the same U_iso esd (now a
+   converges in about 3 iterations instead of 16, to the same $`U_{\rm iso}`$ and the same $`U_{\rm iso}`$ esd (now a
    plain square root of a variance, the sum trick retired), and the component esds in the ADP table
    become consistent with it. The 25 near-zero eigenvalues drop to 19. Tests with isotropic H need a
    re-bless if any printed digit moves.
@@ -447,7 +481,7 @@ use it. The TLS algebra needs only positions, so it is not a `CRYSTAL` method.
    invariance, the gradient reported. The ORCA reader is deferred until there is an ORCA file to
    test it on; Gaussian's checkpoint and Tonto's `force_constants=` are the routes in.
    Results: water 6-31G(d) gives six zero modes (they were 0–15 cm⁻¹ and mixed); urea
-   RHF/6-31G(d) at the HAR geometry, 123 K: hydrogen U^high 0.0117 Å² (H1, H2) and 0.0067 Å²
+   RHF/6-31G(d) at the HAR geometry, 123 K: hydrogen $`U^{\rm high}`$ 0.0117 Å² (H1, H2) and 0.0067 Å²
    (H3, H4), heavy atoms 0.0005–0.0010 Å². The hydrogens are in or just under the expected range;
    the heavy atoms are lower than 0.001–0.003 because two modes are excluded: the crystal geometry
    is planar and urea's NH₂ groups are pyramidal in the gas phase, so the NH₂ wags are imaginary
@@ -462,14 +496,14 @@ use it. The TLS algebra needs only positions, so it is not a `CRYSTAL` method.
    above, after Dylan asked how least-squares codes keep track of their variables: no `MODE_ADP`
    type yet; instead a new `LEAST_SQUARES` type (`least_squares.foo`, in the cctbx style) holds
    the refined parameters p explicitly -- values, labels, esds, covariance -- with the Jacobian
-   J = dX/dp and an offset, X = X_offset + J p, the restraints and the eigenvalue filter's results.
+   $`J = \partial\mathbf{X}/\partial\mathbf{p}`$ and an offset, $`\mathbf{X} = \mathbf{X}_{\rm offset} + J\mathbf{p}`$, the restraints and the eigenvalue filter's results.
    DIFFRACTION_DATA's solve goes through it (every existing test unchanged). `adp_model= tls` in
    `xray_data=`: each atom keeps its position columns; its free-U columns are replaced by shared
    columns for Sigma = [[T,S^T],[S,L]] about the fragment's centre of mass
    (`CRYSTAL:make_TLS_jacobian_columns`), restricted to the values that keep every fragment atom's
    U consistent with the crystal symmetry (images agree; special positions keep their site
    symmetry), with tr S dropped. Each fit starts by putting the ADPs on the model,
-   U = U^high + B Sigma B^T (`set_refinement_parameters`); U^high comes from the molecule's
+   $`U = U^{\rm high} + B\Sigma B^{\mathsf T}`$ (`set_refinement_parameters`); $`U^{\rm high}`$ comes from the molecule's
    `make_internal_adps` (`set_crystal_U_high`), zero if absent. `put_TLS_results` prints T, L, S
    with esds from the parameter covariance. Decisions (Dylan): Hessian at the crystal geometry;
    imaginary modes counted as soft; `frequency_scale_factor=` with the Scott-Radom value as the
@@ -498,11 +532,11 @@ use it. The TLS algebra needs only positions, so it is not a `CRYSTAL` method.
    against the free refinement by Hamilton. Hydrogen ADPs against neutron where there are neutron
    data (the ten structures listed in `docs/TASK_RI_FITTING.md`).
 3. **DONE on `tls-step3` (2026-10-05). Soft modes, one at a time.** `n_soft_modes=` K and
-   `soft_mode_restraint=` s (0.5) in `xray_data=`. The K softest non-rigid modes (imaginary first)
-   become extra Jacobian columns d_ik d_ik^T with d_ik = l_ik/sqrt(m_i); only the amplitudes are
-   refined, each restrained to its harmonic value with sigma = s a0, imaginary ones unrestrained
+   `soft_mode_restraint=` $`s`$ (0.5) in `xray_data=`. The K softest non-rigid modes (imaginary first)
+   become extra Jacobian columns $`\mathbf{d}_{ik}\mathbf{d}_{ik}^{\mathsf T}`$ with $`\mathbf{d}_{ik} = \mathbf{l}_{ik}/\sqrt{m_i}`$; only the amplitudes are
+   refined, each restrained to its harmonic value with $`\sigma = s\,a_k^0`$, imaginary ones unrestrained
    (`set_crystal_soft_modes`, `CRYSTAL:set_soft_mode_restraints`). `put_TLS_results` prints the
-   amplitudes with an implied frequency, and n, p_eff, chi^2, GoF, AIC, BIC; Hamilton is formed
+   amplitudes with an implied frequency, and $`n`$, $`p_{\rm eff}`$, $`\chi^2`$, GoF, AIC, BIC; Hamilton is formed
    from two runs' chi^2. Two traps found: (i) the soft columns carry 1/m in electron masses, about
    1e-5 of the TLS columns, so the null-space test dropped them -- the response columns are now
    normalised before the null-space and range tests and the scaling undone after; (ii) for planar
@@ -530,13 +564,12 @@ use it. The TLS algebra needs only positions, so it is not a `CRYSTAL` method.
    research document §5): TZVP lowers GoF by 0.37–0.47 everywhere; Hirshfeld beats TFVC by GoF;
    free beats TLS+U^high significantly in all four; TLS+U^high gives the best hydrogen shapes
    (S12 0.4–1.0); TFVC lengthens N–H by 0.01–0.04 Å, away from neutron.
-4. **DONE on `tls-step4` (2026-10-05). Full Σ.** `use_soft_mode_correlations=` adds every cross term of
-   a soft mode (C_t, C_λ, off-diagonal Σ_int); the element order is `CRYSTAL:TLS_sigma_pairs` (21
+4. **DONE on `tls-step4` (2026-10-05). Full $`\Sigma`$.** `use_soft_mode_correlations=` adds every cross term of
+   a soft mode ($`C_t`$, $`C_\lambda`$, off-diagonal $`\Sigma_{\rm int}`$); the element order is `CRYSTAL:TLS_sigma_pairs` (21
    rigid-body, K amplitudes, then cross terms), so the default model is unchanged.
-   `CRYSTAL:set_TLS_restraints` holds linear functions of Σ toward targets: amplitudes toward
-   harmonic (as step 3); cross terms toward 0 with sigma `correlation_restraint=` (0.5) x
-   sqrt(scale_p scale_q), i.e. the correlation coefficient; and **positivity** (`use_positive_tls_sigma=`,
-   on): each eigenvector of Σ with a negative eigenvalue at the start of a cycle has v^T Σ v held at 0
+   `CRYSTAL:set_TLS_restraints` holds linear functions of $`\Sigma`$ toward targets: amplitudes toward
+   harmonic (as step 3); cross terms toward 0 with $`\sigma`$ = `correlation_restraint=` (0.5) $`\times\sqrt{c_p c_q}`$, with $`c_p`$ the scale of coordinate $`p`$, i.e. the correlation coefficient; and **positivity** (`use_positive_tls_sigma=`,
+   on): each eigenvector $`\mathbf{v}`$ of $`\Sigma`$ with a negative eigenvalue at the start of a cycle has $`\mathbf{v}^{\mathsf T}\Sigma\mathbf{v}`$ held at 0
    with sigma 1/100 of its scale. **Decision: a restraint, not the projection of §3.8** -- a projection
    after each cycle is undone by the next solve, so the refinement does not converge; the restraint
    is the inequality held while the data push against it, and lapses when they stop. Not done from
@@ -656,13 +689,13 @@ New: one TLS-only HAR and one TLS+modes HAR with a committed Hessian file, bless
 
 ## 7. Open questions
 
-- The frequency cut ω_c between soft and stiff, and whether the stiff set should get one refined
+- The frequency cut $`\omega_c`$ between soft and stiff, and whether the stiff set should get one refined
   scale factor.
-- Whether to refine Σ about the centre of mass and report at the centre of reaction, or refine the
+- Whether to refine $`\Sigma`$ about the centre of mass and report at the centre of reaction, or refine the
   origin too (it is determined by the data to the extent S is).
 - How to handle a molecule on a special position: T, L, S must carry the site symmetry, which the
-  symmetry restraint of §3.8 can impose on the Σ parameters as it does on atomic ones.
-- Several molecules in the asymmetric unit: one Σ each, with the Hessian of each, or of the whole
+  symmetry restraint of §3.8 can impose on the $`\Sigma`$ parameters as it does on atomic ones.
+- Several molecules in the asymmetric unit: one $`\Sigma`$ each, with the Hessian of each, or of the whole
   asymmetric unit.
 - Whether the harmonic frequency scale factor belongs here or in the user's Hessian program.
 - Near-dependent soft-mode patterns, and how to remove them exactly by finding rigid groups in the
@@ -678,9 +711,9 @@ approximation (each nucleus in a single-centre basis), minimising the Helmholtz 
 finite T with the electrons at T = 0. Two things came out of examining it:
 
 - *A mean-field nucleus moves in a frozen electron cloud.* By Gauss's law the restoring force
-  constant from the atom's own core is k ≈ (4π/3) Z ρₑ(0):
+  constant from the atom's own core is $`k \approx (4\pi/3)\,Z\rho_e(0)`$:
 
-  | | ρₑ(0) / bohr⁻³ | Z | k, frozen cloud / Eh bohr⁻² | k, BO surface / Eh bohr⁻² | ratio |
+  | | $`\rho_e(0)`$ / bohr⁻³ | $`Z`$ | k, frozen cloud / Eh bohr⁻² | k, BO surface / Eh bohr⁻² | ratio |
   |---|---|---|---|---|---|
   | C | ≈ 120 | 6 | ≈ 3000 | ≈ 0.3 (a C–C stretch) | ~10⁴ |
   | H | ≈ 0.4 | 1 | ≈ 2 | ≈ 0.3–0.5 (an X–H stretch) | ~5 |
@@ -704,7 +737,7 @@ Boltzmann sum in closed form. The anharmonic case that matters is the curved pat
 energy by the ratio of excess coordinates as a first approximation. Not needed: project the six
 rigid-body vectors out of the Hessian (Eckart conditions) and 3N−6 + 6 = 3N exactly. Scaling would
 change every U by 3N/(3N+6) (17% for N = 10) while the real error lives in the six soft directions
-and is a factor of several; and modes do not share thermal energy evenly (external ≈ k_BT each,
+and is a factor of several; and modes do not share thermal energy evenly (external $`\approx k_B T`$ each,
 internal mostly zero-point).
 
 **Why fit directly against F rather than to refined ADPs** (Dylan's objection to the two-step
