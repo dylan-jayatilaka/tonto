@@ -1183,7 +1183,8 @@ read yet.
   with ours or with 2016); fit sometimes worse than HAR (L-alanine wR2 twice HAR's). Heat
   capacities from refined frequencies agree with calorimetry.
 
-The comparison and its table are in REPORT §7.
+The comparison and its table are in REPORT §7. In the REPORT's model names (§1.8: TLS, TLS+St,
+TLS+St+So, TLS+St+So+Co), NoMoRe is St+So on the cell's Γ-point modes: no TLS term, no refined Co.
 
 ### 11.2 The crystal force field as a prior and initial guess (Dylan: "use their force field as an initial guess")
 
@@ -1225,7 +1226,7 @@ NORMALIZED TO CLASSICAL AMPLITUDES"), 4 decimals. No imaginary modes: the lowest
 1. Find out why our set has 817 reflections and theirs 1045 (same Birkedal measurement? merging,
    a cut, or a different file). Get theirs if they differ; refine ours on it.
 2. Refine with their published model as a fixed model (their 12-mode CIF ADPs held, our HAR
-   positions refined): GoF against our TLS + U^high and 3 soft, correlated on the same data.
+   positions refined): GoF against our TLS+St and TLS+St+So+Co (K = 3) on the same data.
 3. Compute S12 both ways (plain Whitten–Spackman, and volume-normalised as in the 2025 paper)
    for all models, so the numbers in REPORT §7 compare like with like.
 
