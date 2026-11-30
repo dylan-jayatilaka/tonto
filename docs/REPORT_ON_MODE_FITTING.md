@@ -668,14 +668,6 @@ model, with no motion assumed. Every refinement also refines the positions and a
 The density is partitioned into Hirshfeld atoms throughout, except in "Urea: TFVC atoms in place
 of Hirshfeld atoms" near the end of this section, which compares the TFVC partition.
 
-### Water
-
-RHF/6-31G(d) Hessian from Gaussian. After the projection the six rigid-body modes are exactly
-zero. The internal frequencies are 1826.4, 4070.3 and 4188.5 cm⁻¹, against Gaussian's 1826.6,
-4070.6 and 4188.8; Tonto uses average atomic masses and Gaussian isotopic ones. At 0 K the
-hydrogen U^high has principal values 0.0043 and 0.0038 Å² in the molecular plane and zero out of
-it, where water has no internal mode. The O–H stretch alone gives ħ/2μω ≈ 0.0046 Å².
-
 ### Urea: stiff-mode ADPs
 
 RHF/6-31G(d) Hessian by finite differences at the HAR geometry, 123 K, frequencies unscaled:

@@ -1249,3 +1249,13 @@ their correlations, with Hirshfeld atoms.* Short, in the style of the 2008 Acta 
 Needs before writing: §11.3 (1) at least, so the comparison is on the same data; a second
 molecule if Bürgi expects one (the X-ray + neutron set; the benzene data are lost, see the
 session of 2026-11-30).
+
+### 2026-11-30: the water check, moved here from the REPORT
+
+Removed from REPORT §5 as a check, not a result (Dylan). The text as it was:
+
+> RHF/6-31G(d) Hessian from Gaussian. After the projection the six rigid-body modes are exactly
+> zero. The internal frequencies are 1826.4, 4070.3 and 4188.5 cm⁻¹, against Gaussian's 1826.6,
+> 4070.6 and 4188.8; Tonto uses average atomic masses and Gaussian isotopic ones. At 0 K the
+> hydrogen U^high has principal values 0.0043 and 0.0038 Å² in the molecular plane and zero out of
+> it, where water has no internal mode. The O–H stretch alone gives ħ/2μω ≈ 0.0046 Å².
