@@ -105,7 +105,7 @@ The first-order step drops terms of order $`\varphi^2`$. These bend the paths of
 make bond lengths from a refinement appear slightly short (the libration correction); that
 correction is not applied here.
 
-### 1.4 T, L and S
+### 1.4 The TLS model: T, L and S
 
 The covariance $`\Sigma = \langle \mathbf{v}\mathbf{v}^{\mathsf T}\rangle`$ of $`\mathbf{v} = (\mathbf{t}, \boldsymbol{\lambda})`$ is $`6\times 6`$. Its $`3\times 3`$ blocks are the
 conventional rigid-body tensors:
@@ -199,20 +199,23 @@ U_i^{\rm high} = \sum_{\omega_k > \omega_c} \mathbf{l}_{ik} \mathbf{l}_{ik}^{\ma
 A mode with $`\omega_k^2 \le 0`$ (an imaginary frequency) counts as soft. A Hessian taken at the crystal
 geometry, which is not an energy minimum, can have such modes.
 
-### 1.6 The full model
+### 1.6 The TLS+St model: rigid-body motion plus the stiff modes
 
-Adding the rigid-body motion (4) and the stiff internal modes, taken as uncorrelated, gives the
-ADP of atom *i* as
+TLS+St adds the stiff internal modes to TLS, (5). The **stiff modes** are the normal modes of §1.5
+with a frequency above the cutoff $`\omega_c`$ (200 cm⁻¹ by default); their contribution $`U_i^{\rm high}`$ is (8),
+computed from the Hessian. Taking the two motions as uncorrelated, the ADP of atom *i* is
 
 ```math
 U_i = U_i^{\rm high} + B_i\, \Sigma\, B_i^{\mathsf T} , \qquad (9)
 ```
 
-with $`\Sigma`$ refined and $`U_i^{\rm high}`$ fixed by the Hessian.
+**Refined:** Σ, that is $`T`$, $`L`$ and $`S`$. **Fixed:** $`U_i^{\rm high}`$. With $`U_i^{\rm high} = 0`$, TLS+St is TLS.
 
-### 1.7 Soft modes
+### 1.7 The TLS+St+So model: soft-mode amplitudes refined
 
-The soft modes are left out of (8), and by default out of the model. They can be put back with
+TLS+St+So adds the soft modes to TLS+St, (9). The **soft modes** are the internal modes at or below
+the cutoff $`\omega_c`$, imaginary ones included: the modes left out of (8). By default they are left out
+of the model altogether. They can be put back with
 refined amplitudes (`refine_soft_modes=`): all of them, the $`K`$ modes below the cutoff $`\omega_c`$,
 imaginary ones first. Write $`\mathbf{d}_{ik} = \mathbf{l}_{ik}/\sqrt{m_i}`$ for the displacement of atom $`i`$
 in mode $`k`$ per unit $`Q_k`$, and $`a_k = \langle Q_k^2\rangle`$ for the mode's mean-square amplitude. Each soft
@@ -224,7 +227,9 @@ enter, and (9) becomes
 U_i = U_i^{\rm high} + B_i\, \Sigma\, B_i^{\mathsf T} + \sum_{k=1}^{K} a_k\, \mathbf{d}_{ik}\mathbf{d}_{ik}^{\mathsf T} , \qquad (10)
 ```
 
-with $`\Sigma`$ the rigid-body covariance of §1.4 and $`a_1 \dots a_K`$ refined. The cutoff alone says
+with $`\Sigma`$ the rigid-body covariance of §1.4. **Refined:** $`T`$, $`L`$, $`S`$ and the amplitudes $`a_1 \dots a_K`$ of all
+$`K`$ soft modes, each held toward its harmonic value (§2.4). **Fixed:** $`U_i^{\rm high}`$ and the mode shapes
+$`\mathbf{d}_{ik}`$. With $`K = 0`$, TLS+St+So is TLS+St. The cutoff alone says
 which modes are refined: raising it moves more modes from $`U^{\rm high}`$ into the refinement, and
 no mode is in both terms of (10) or in neither. The cutoff is compared with the scaled frequency
 (§1.9). An imaginary mode is soft at any cutoff.
@@ -263,9 +268,9 @@ with the libration of its symmetry, and the two NH₂ wags. Six patterns in five
 linearly dependent, so the two wags add one parameter between them, not two, although as motions
 they are orthogonal to the rigid-body motion and to each other.
 
-### 1.8 Correlations, and keeping Σ positive
+### 1.8 The TLS+St+So+Co model: correlations refined, and keeping Σ positive
 
-Equation (10) takes each soft mode as independent of the rigid-body motion and of the other soft
+TLS+St+So, (10), takes each soft mode as independent of the rigid-body motion and of the other soft
 modes. They need not be: a torsion can move with the libration about the same axis, and the data
 can correct the Hessian's mode shapes by mixing two nearly degenerate soft modes. Both are put in
 by making the soft-mode amplitudes $`Q_k`$ generalised coordinates in their own right, as in §1.2:
@@ -284,8 +289,20 @@ with $`\Sigma = \langle \mathbf{v}\mathbf{v}^{\mathsf T}\rangle`$ now $`(6+K)\ti
 
 $`C_t`$ and $`C_\lambda`$ ($`K\times 3`$) are the correlations of each mode with the translation and the
 libration. $`\Sigma_Q`$ ($`K\times K`$) has the amplitudes $`a_k = \langle Q_k^2\rangle`$ on its diagonal and the
-mixing of the modes off it. With $`C_t`$, $`C_\lambda`$ and the off-diagonal $`\Sigma_Q`$ zero, (11) is (10).
-With no soft modes, $`K = 0`$, both (10) and (11) are (9).
+mixing of the modes off it.
+
+**Refined:** $`T`$, $`L`$, $`S`$, all $`K`$ amplitudes $`a_k`$, and the correlations: $`C_t`$, $`C_\lambda`$ and $`\Sigma_Q`$ off its
+diagonal, each held toward 0 (§2.4). **Fixed:** $`U_i^{\rm high}`$ and the mode shapes. With the correlations
+zero, TLS+St+So+Co, (11), is TLS+St+So, (10); with $`K = 0`$ as well, it is TLS+St, (9).
+
+**The four models in order:** each adds one term to the one before.
+
+| model | eq. | adds | refined motion parameters |
+|---|---|---|---|
+| TLS | (5) | rigid-body motion | $`T`$, $`L`$, $`S`$ |
+| TLS+St | (9) | stiff modes, $`U_i^{\rm high}`$, fixed | $`T`$, $`L`$, $`S`$ |
+| TLS+St+So | (10) | $`K`$ soft modes, uncorrelated | and $`a_1 \dots a_K`$ |
+| TLS+St+So+Co | (11) | correlations of the soft modes with the rigid-body motion and with each other | and $`C_t`$, $`C_\lambda`$, $`\Sigma_Q`$ off-diagonal |
 
 **The correlation coefficient** of coordinates $`p`$ and $`q`$ is
 $`\rho_{pq} = \Sigma_{pq} / (\Sigma_{pp}\Sigma_{qq})^{1/2}`$, between −1 and 1. The cross terms are
@@ -367,11 +384,11 @@ ADPs of all the atoms, is made from them by
 ```
 
 - **Free ADPs:** J has one unit column per refined component of X.
-- **TLS model:** each atom keeps its three position columns. Its six ADP columns are replaced
+- **TLS and TLS+St:** each atom keeps its three position columns. Its six ADP columns are replaced
   by columns shared by all the atoms, one per allowed $`\Sigma`$ parameter: by (9),
   $`\partial U_i/\partial\Sigma = \partial(B_i\Sigma B_i^{\mathsf T})/\partial\Sigma`$. $`\mathbf{X}_0`$ holds $`U^{\rm high}`$ on the ADP rows.
-- **Soft modes:** one more shared column per mode, $`\partial U_i/\partial a_k = \mathbf{d}_{ik}\mathbf{d}_{ik}^{\mathsf T}`$ by (10).
-  With the correlations, one column per element of the larger Σ of (11).
+- **TLS+St+So:** one more shared column per mode, $`\partial U_i/\partial a_k = \mathbf{d}_{ik}\mathbf{d}_{ik}^{\mathsf T}`$ by (10).
+  **TLS+St+So+Co:** one column per element of the larger Σ of (11).
 
 ### 2.3 Solving
 
@@ -424,7 +441,7 @@ quantity is $`g^0`$, give or take $`\sigma`$". If the reflections determine the 
 $`\sigma`$, they win and the restraint hardly matters. If they hardly determine it, the restraint
 decides it, and the quantity stays near $`g^0`$ instead of drifting to wherever the noise takes it.
 
-For the cross terms the target is 0: the model of (10), with the motions independent, is the
+For the cross terms the target is 0: TLS+St+So, (10), with the motions independent, is the
 starting assumption, and the data must show a correlation before the refinement accepts one.
 Each cross term adds $`(\Sigma_{pq}/\sigma_{pq})^2 = (\rho_{pq}/f_\rho)^2`$ to $`\chi^2`$. With $`f_\rho = 0.5`$ that is 1 at $`\rho = 0.5`$ and 4 at
 $`\rho = 1`$. It pulls smoothly toward 0, more strongly the larger $`\rho`$; there is no threshold. The
@@ -499,7 +516,7 @@ p_{\rm eff} = \mathrm{tr}\left[(A + R)^{-1} A\right] ,
 which is the number of parameters when $`R = 0`$, and less than it when the restraints bind. A
 direction held at zero by the positivity restraint counts as almost no parameter.
 
-### 2.5 How many parameters the data support
+### 2.5 Deciding when models overfit the data
 
 A model with more parameters always fits at least as well. Three measures say whether the
 improvement is worth the parameters. Let $`n`$ be the number of reflections and $`p`$ the
@@ -549,10 +566,10 @@ In `xray_data=`:
 
 | keyword | default | meaning |
 |---|---|---|
-| `adp_model=` | `free` | `free`: refine each atom's ADP; `tls`: the model (10), HAR only |
-| `refine_soft_modes=` | `FALSE` | `TRUE` refines the amplitudes of all the soft modes, the $`K`$ of (10); otherwise they are left out |
+| `adp_model=` | `free` | `free`: refine each atom's ADP; `tls`: TLS, or TLS+St when `make_internal_adps` has been run (§1.4–1.6), HAR only |
+| `refine_soft_modes=` | `FALSE` | `TRUE` refines the amplitudes of all the soft modes, the $`K`$ of (10): TLS+St+So; otherwise they are left out |
 | `soft_mode_restraint=` | 0.5 | $`f_a`$ in §2.4: the amplitude restraint's $`\sigma`$ as a fraction of the harmonic amplitude |
-| `use_soft_mode_correlations=` | `FALSE` | `TRUE` refines the cross terms of (11) |
+| `use_soft_mode_correlations=` | `FALSE` | `TRUE` refines the cross terms of (11): TLS+St+So+Co |
 | `correlation_restraint=` | 0.5 | $`f_\rho`$ in §2.4: the uncertainty of a correlation coefficient held toward 0 |
 | `use_positive_tls_sigma=` | `TRUE` | holds Σ positive semidefinite (§2.4) |
 
@@ -573,7 +590,7 @@ The intended model has two states: stiff modes fixed, soft modes refined. That i
 - A cutoff below the lowest real mode puts every real mode in U^high at its harmonic
   amplitude, with nothing refined but T, L and S. This tests the Hessian alone.
 
-A TLS Hirshfeld atom refinement with U^high from a Hessian, and the four softest modes refined:
+A Hirshfeld atom refinement with TLS+St+So, $`K = 4`$: U^high from a Hessian, and the four softest modes refined:
 
 ```
    CIF= { file_name= urea.cif }
@@ -657,12 +674,12 @@ one above it. The labels in the first column are used in every table of this sec
 |---|---|---|---|
 | free | — | six components of $`U_i`$ | six per atom |
 | TLS | (5) | $`T + A_i L A_i^{\mathsf T} + A_i S + S^{\mathsf T} A_i^{\mathsf T}`$ | $`T`$, $`L`$, $`S`$ |
-| TLS + U^high | (9) | TLS plus the stiff modes $`U_i^{\rm high}`$ (8), fixed by the Hessian | $`T`$, $`L`$, $`S`$ |
-| K soft | (10) | TLS + U^high plus $`K`$ soft modes, uncorrelated | $`T`$, $`L`$, $`S`$ and the amplitudes $`a_1 \dots a_K`$ |
-| K soft, correlated | (11) | as K soft, with correlations between the soft modes and the rigid-body motion | $`T`$, $`L`$, $`S`$, $`\Sigma_Q`$, $`C_t`$, $`C_\lambda`$ |
+| TLS+St | (9) | TLS plus the stiff modes $`U_i^{\rm high}`$ (8), fixed by the Hessian | $`T`$, $`L`$, $`S`$ |
+| TLS+St+So | (10) | TLS+St plus $`K`$ soft modes, uncorrelated | $`T`$, $`L`$, $`S`$ and the amplitudes $`a_1 \dots a_K`$ |
+| TLS+St+So+Co | (11) | TLS+St+So with correlations between the soft modes and the rigid-body motion | $`T`$, $`L`$, $`S`$, $`a_1 \dots a_K`$, $`C_t`$, $`C_\lambda`$, $`\Sigma_Q`$ off-diagonal |
 
-"K soft" with $`K = 0`$ is TLS + U^high, and so is "K soft, correlated" with $`K = 0`$. TLS is
-TLS + U^high with $`U_i^{\rm high} = 0`$. Free ADPs are not of this family: they are the usual
+TLS+St+So and TLS+St+So+Co with $`K = 0`$ are both TLS+St. TLS is TLS+St with $`U_i^{\rm high} = 0`$.
+The number of soft modes is given with the label where it matters, as in "TLS+St+So+Co, $`K = 3`$". Free ADPs are not of this family: they are the usual
 model, with no motion assumed. Every refinement also refines the positions and a scale factor.
 
 The density is partitioned into Hirshfeld atoms throughout, except in "Urea: TFVC atoms in place
@@ -689,7 +706,7 @@ there is 0.093 Eh/bohr. RHF frequencies are about 10 % high, so these U^high are
 Hirshfeld atom refinement against the 123 K X-ray data (817 reflections), with RHF
 densities in the def2-SVP and def2-TZVP basis sets. Every urea refinement on this page uses
 spherical basis functions (`use_spherical_basis= TRUE`), the form the def2 sets were made for.
-The atoms are Hirshfeld atoms (`oc-hirshfeld`). Three ADP models: free, TLS and TLS + U^high,
+The atoms are Hirshfeld atoms (`oc-hirshfeld`). Three ADP models: free, TLS and TLS+St,
 with $`U^{\rm high}`$ as above. The neutron bond lengths are from Swaminathan, Craven and McMullan
 (1984).
 
@@ -700,19 +717,19 @@ hydrogens' U_iso.
 |---|---|---|---|---|---|---|---|---|
 | def2-SVP | free | 27 | 3.179 | 0.0177 | 1.024(5) | 0.983(6) | 1.2558(4) | 0.054(4) / 0.048(3) |
 | def2-SVP | TLS | 17 | 3.750 | 0.0181 | 1.022(5) | 0.991(5) | 1.2562(5) | 0.0336(14) / 0.0328(12) |
-| def2-SVP | TLS + U^high | 17 | 3.408 | 0.0177 | 1.025(5) | 0.991(5) | 1.2559(4) | 0.0449(14) / 0.0398(12) |
+| def2-SVP | TLS+St | 17 | 3.408 | 0.0177 | 1.025(5) | 0.991(5) | 1.2559(4) | 0.0449(14) / 0.0398(12) |
 | def2-TZVP | free | 27 | 2.925 | 0.0166 | 1.024(4) | 0.988(5) | 1.2560(4) | 0.054(3) / 0.046(2) |
 | def2-TZVP | TLS | 17 | 3.460 | 0.0168 | 1.021(4) | 0.992(5) | 1.2564(4) | 0.0344(13) / 0.0325(11) |
-| def2-TZVP | TLS + U^high | 17 | 3.092 | 0.0163 | 1.024(4) | 0.992(4) | 1.2561(4) | 0.0459(13) / 0.0393(11) |
+| def2-TZVP | TLS+St | 17 | 3.092 | 0.0163 | 1.024(4) | 0.992(4) | 1.2561(4) | 0.0459(13) / 0.0393(11) |
 | neutron | | | | | 1.006 | 1.000 | | |
 
 - **def2-TZVP fits better than def2-SVP** in every ADP model, by 0.25–0.32 in GoF.
-- **The stiff modes always help:** TLS + U^high has a lower GoF than TLS in both basis sets.
-- **Free ADPs fit significantly better than TLS + U^high** in both. The Hamilton ratios (16)
+- **The stiff modes always help:** TLS+St has a lower GoF than TLS in both basis sets.
+- **Free ADPs fit significantly better than TLS+St** in both. The Hamilton ratios (16)
   for the ten extra parameters are 1.079 (def2-SVP) and 1.064 (def2-TZVP), against 1.016 needed
   at $`\alpha = 0.005`$.
 - **The ADP model hardly moves the N–H bonds:** by at most 0.008 Å.
-- **R(F) would mislead.** It ranks TLS + U^high level with free ADPs (0.0177 for both with
+- **R(F) would mislead.** It ranks TLS+St level with free ADPs (0.0177 for both with
   def2-SVP, Hirshfeld), where GoF and Hamilton's test say free is significantly better.
 - **Cartesian functions fit worse in def2-SVP.** With six d functions in place of five the GoF
   of these def2-SVP refinements is higher by 0.09–0.13; in def2-TZVP the two differ by at most
@@ -739,17 +756,17 @@ hydrogens, H1 and H3.
 |---|---|---|---|---|---|---|
 | def2-SVP | free | 3.179 | 1.48 | 6.69 | 1.45 | 8.09 |
 | def2-SVP | TLS | 3.750 | 0.93 | 1.54 | 0.98 | 2.81 |
-| def2-SVP | TLS + U^high | 3.408 | 1.22 | 0.77 | 1.19 | 0.49 |
+| def2-SVP | TLS+St | 3.408 | 1.22 | 0.77 | 1.19 | 0.49 |
 | def2-TZVP | free | 2.925 | 1.47 | 5.11 | 1.38 | 5.15 |
 | def2-TZVP | TLS | 3.460 | 0.94 | 1.85 | 0.97 | 2.91 |
-| def2-TZVP | TLS + U^high | 3.092 | 1.25 | 0.88 | 1.18 | 0.43 |
+| def2-TZVP | TLS+St | 3.092 | 1.25 | 0.88 | 1.18 | 0.43 |
 
 O, N and C agree with neutron in every refinement: U_iso ratios 0.99–1.02, S12 at most 0.03.
 
 - **The ADP model decides the hydrogen ADPs**; the basis matters much less.
 - **Free hydrogens are 38–48 % too large,** and their shapes are poor (S12 5.1–8.1).
-- **TLS + U^high gives the best hydrogen shapes**, S12 0.4–0.9, with sizes 18–25 % too large.
-- **TLS alone** gets the hydrogen sizes within 7 %, but the shapes are worse (S12 1.5–2.9).
+- **TLS+St gives the best hydrogen shapes**, S12 0.4–0.9, with sizes 18–25 % too large.
+- **TLS** gets the hydrogen sizes within 7 %, but the shapes are worse (S12 1.5–2.9).
 
 So the model that fits the data best, free ADPs, gives the worst hydrogen ADPs.
 
@@ -769,10 +786,10 @@ The share is the fraction of the mode's mass-weighted motion $`\sum_i |\mathbf{l
 the heavy atoms. The hydrogens move furthest in every mode, being lightest, so the share, not the
 size of the displacements, says what kind of motion a mode is.
 
-The model K soft (10): the $`K`$ softest modes refined, uncorrelated, `soft_mode_restraint=`
+The model TLS+St+So (10): the $`K`$ softest modes refined, uncorrelated, `soft_mode_restraint=`
 0.5. $`K = 1`$ takes the first of the two imaginary wags alone, which `refine_soft_modes=` cannot
 do: with it the two go in together. The cutoff is 200 cm⁻¹ for $`K \le 2`$, 600 for $`K = 3`$ and 700 for $`K = 4`$, so modes 3 and 4
-move from $`U^{\rm high}`$ into the refinement. $`K = 0`$ is TLS + U^high, and "free" is the free-ADP
+move from $`U^{\rm high}`$ into the refinement. $`K = 0`$ is TLS+St, and "free" is the free-ADP
 refinement, for comparison.
 
 For each $`K`$: the parameter count, the effective count, the fit, AIC and BIC, and the
@@ -853,23 +870,23 @@ density, most of all at the hydrogens, which make the hydrogen bonds. Two ways t
 The first table uses def2-SVP and the Hirshfeld partition. B3LYP is the Gaussian form of the
 functional (`b3lypgx`, `b3lypgc`).
 
-For each method and environment, free ADPs and TLS + U^high: the fit, the N–H bond lengths, and
+For each method and environment, free ADPs and TLS+St: the fit, the N–H bond lengths, and
 the hydrogen ADPs against neutron (U_iso ratio, then S12).
 
 | method | environment | ADP model | parameters | GoF | N–H1 /Å | N–H3 /Å | H1: U_iso ratio, S12 | H3: U_iso ratio, S12 |
 |---|---|---|---|---|---|---|---|---|
 | RHF | isolated | free | 27 | 3.179 | 1.024(5) | 0.983(6) | 1.48, 6.69 | 1.45, 8.09 |
-| RHF | isolated | TLS + U^high | 17 | 3.408 | 1.025(5) | 0.991(5) | 1.22, 0.77 | 1.19, 0.49 |
+| RHF | isolated | TLS+St | 17 | 3.408 | 1.025(5) | 0.991(5) | 1.22, 0.77 | 1.19, 0.49 |
 | RHF | cluster charges | free | 27 | 3.157 | 1.013(5) | 0.996(5) | 1.30, 3.45 | 1.27, 4.14 |
-| RHF | cluster charges | TLS + U^high | 17 | 3.245 | 1.011(5) | 1.002(5) | 1.24, 0.83 | 1.19, 0.47 |
+| RHF | cluster charges | TLS+St | 17 | 3.245 | 1.011(5) | 1.002(5) | 1.24, 0.83 | 1.19, 0.47 |
 | RHF | 7-molecule cluster | free | 27 | 3.077 | 1.019(5) | 0.994(5) | 1.30, 2.29 | 1.26, 4.72 |
-| RHF | 7-molecule cluster | TLS + U^high | 17 | 3.160 | 1.016(5) | 1.001(5) | 1.25, 0.87 | 1.18, 0.43 |
+| RHF | 7-molecule cluster | TLS+St | 17 | 3.160 | 1.016(5) | 1.001(5) | 1.25, 0.87 | 1.18, 0.43 |
 | B3LYP | isolated | free | 27 | 2.662 | 1.016(4) | 0.989(5) | 1.29, 3.81 | 1.34, 5.38 |
-| B3LYP | isolated | TLS + U^high | 17 | 2.805 | 1.018(4) | 0.993(4) | 1.24, 0.79 | 1.19, 0.48 |
+| B3LYP | isolated | TLS+St | 17 | 2.805 | 1.018(4) | 0.993(4) | 1.24, 0.79 | 1.19, 0.48 |
 | B3LYP | cluster charges | free | 27 | 2.485 | 1.004(4) | 0.999(4) | 1.14, 1.70 | 1.18, 1.85 |
-| B3LYP | cluster charges | TLS + U^high | 17 | 2.537 | 1.004(4) | 1.003(4) | 1.24, 0.79 | 1.19, 0.50 |
+| B3LYP | cluster charges | TLS+St | 17 | 2.537 | 1.004(4) | 1.003(4) | 1.24, 0.79 | 1.19, 0.50 |
 | B3LYP | 7-molecule cluster | free | 27 | 2.381 | 1.010(3) | 0.997(4) | 1.18, 1.99 | 1.19, 2.80 |
-| B3LYP | 7-molecule cluster | TLS + U^high | 17 | 2.437 | 1.009(4) | 1.001(4) | 1.27, 0.93 | 1.17, 0.41 |
+| B3LYP | 7-molecule cluster | TLS+St | 17 | 2.437 | 1.009(4) | 1.001(4) | 1.27, 0.93 | 1.17, 0.41 |
 | neutron | | | | | 1.006 | 1.000 | 1, 0 | 1, 0 |
 
 - **The environment brings the N–H bonds to neutron.** B3LYP with cluster charges gives N–H1
@@ -879,17 +896,17 @@ the hydrogen ADPs against neutron (U_iso ratio, then S12).
   methods.
 - **The environment brings the free hydrogen ADPs toward neutron.** S12 falls from 3.8–8.1 for the
   isolated molecule to 1.7–1.9 with B3LYP and cluster charges.
-- **TLS + U^high gives nearly the same hydrogen ADPs in every case**: U_iso ratios 1.17–1.27,
+- **TLS+St gives nearly the same hydrogen ADPs in every case**: U_iso ratios 1.17–1.27,
   S12 0.41–0.93. They depend on the motion model, not on the density.
-- **The gap between free and TLS + U^high narrows.** The Hamilton ratio (16) for the ten extra
+- **The gap between free and TLS+St narrows.** The Hamilton ratio (16) for the ten extra
   parameters falls from 1.079 (RHF, isolated) to 1.027 (B3LYP, cluster charges), against 1.016
   needed. Free ADPs are still significantly better.
 - **RI-J with COSX** reproduces the exact 7-molecule RHF refinements to 0.0004 in GoF and every
   bond to 0.001 Å (checked with Cartesian functions).
 
 **def2-TZVP in the crystal environment.** With cluster charges the integrals are exact; the
-7-molecule cluster uses RI-J and COSX. For each method: free ADPs, TLS + U^high, and three soft
-modes with their correlations (3 soft, correlated, model (11)); the number of parameters, the fit, the bond lengths, and the
+7-molecule cluster uses RI-J and COSX. For each method: free ADPs, TLS+St, and three soft
+modes with their correlations (TLS+St+So+Co, $`K = 3`$); the number of parameters, the fit, the bond lengths, and the
 hydrogen ADPs against neutron (U_iso ratio, then S12).
 
 With cluster charges:
@@ -897,11 +914,11 @@ With cluster charges:
 | method | ADP model | parameters | $`p_{\rm eff}`$ | GoF | N–H1 /Å | N–H3 /Å | C=O /Å | H1: U_iso ratio, S12 | H3: U_iso ratio, S12 |
 |---|---|---|---|---|---|---|---|---|---|
 | RHF | free | 27 | 27.0 | 2.620 | 1.013(4) | 1.000(4) | 1.2557(3) | 1.30, 3.36 | 1.19, 2.19 |
-| RHF | TLS + U^high | 17 | 17.0 | 2.681 | 1.010(4) | 1.004(4) | 1.2557(3) | 1.27, 0.98 | 1.17, 0.39 |
-| RHF | 3 soft, correlated | 20 | 19.6 | 2.665 | 1.010(4) | 1.004(4) | 1.2556(3) | 1.25, 1.12 | 1.16, 0.41 |
+| RHF | TLS+St | 17 | 17.0 | 2.681 | 1.010(4) | 1.004(4) | 1.2557(3) | 1.27, 0.98 | 1.17, 0.39 |
+| RHF | TLS+St+So+Co, K = 3 | 20 | 19.6 | 2.665 | 1.010(4) | 1.004(4) | 1.2556(3) | 1.25, 1.12 | 1.16, 0.41 |
 | B3LYP | free | 27 | 27.0 | 2.038 | 0.998(3) | 0.996(3) | 1.2559(3) | 1.16, 0.91 | 1.14, 2.29 |
-| B3LYP | TLS + U^high | 17 | 17.0 | 2.103 | 0.998(3) | 0.998(3) | 1.2558(3) | 1.29, 1.02 | 1.16, 0.38 |
-| B3LYP | 3 soft, correlated | 20 | 19.7 | 2.077 | 0.997(3) | 0.997(3) | 1.2558(3) | 1.18, 0.48 | 1.09, 0.20 |
+| B3LYP | TLS+St | 17 | 17.0 | 2.103 | 0.998(3) | 0.998(3) | 1.2558(3) | 1.29, 1.02 | 1.16, 0.38 |
+| B3LYP | TLS+St+So+Co, K = 3 | 20 | 19.7 | 2.077 | 0.997(3) | 0.997(3) | 1.2558(3) | 1.18, 0.48 | 1.09, 0.20 |
 | neutron | | | | | 1.006 | 1.000 | | 1, 0 | 1, 0 |
 
 On the 7-molecule cluster:
@@ -909,11 +926,11 @@ On the 7-molecule cluster:
 | method | ADP model | parameters | $`p_{\rm eff}`$ | GoF | N–H1 /Å | N–H3 /Å | C=O /Å | H1: U_iso ratio, S12 | H3: U_iso ratio, S12 |
 |---|---|---|---|---|---|---|---|---|---|
 | RHF | free | 27 | 27.0 | 2.695 | 1.016(4) | 0.997(4) | 1.2554(3) | 1.29, 2.62 | 1.23, 2.75 |
-| RHF | TLS + U^high | 17 | 17.0 | 2.756 | 1.013(4) | 1.001(4) | 1.2553(3) | 1.25, 0.85 | 1.19, 0.49 |
-| RHF | 3 soft, correlated | 20 | 19.6 | 2.744 | 1.013(4) | 1.001(4) | 1.2552(3) | 1.25, 1.03 | 1.19, 0.52 |
+| RHF | TLS+St | 17 | 17.0 | 2.756 | 1.013(4) | 1.001(4) | 1.2553(3) | 1.25, 0.85 | 1.19, 0.49 |
+| RHF | TLS+St+So+Co, K = 3 | 20 | 19.6 | 2.744 | 1.013(4) | 1.001(4) | 1.2552(3) | 1.25, 1.03 | 1.19, 0.52 |
 | B3LYP | free | 27 | 27.0 | 2.079 | 1.000(3) | 0.993(4) | 1.2556(3) | 1.16, 1.11 | 1.18, 2.99 |
-| B3LYP | TLS + U^high | 17 | 17.0 | 2.147 | 1.000(3) | 0.995(3) | 1.2555(3) | 1.27, 0.93 | 1.18, 0.46 |
-| B3LYP | 3 soft, correlated | 20 | 19.7 | 2.132 | 0.999(3) | 0.994(3) | 1.2555(3) | 1.18, 0.50 | 1.12, 0.30 |
+| B3LYP | TLS+St | 17 | 17.0 | 2.147 | 1.000(3) | 0.995(3) | 1.2555(3) | 1.27, 0.93 | 1.18, 0.46 |
+| B3LYP | TLS+St+So+Co, K = 3 | 20 | 19.7 | 2.132 | 0.999(3) | 0.994(3) | 1.2555(3) | 1.18, 0.50 | 1.12, 0.30 |
 | neutron | | | | | 1.006 | 1.000 | | 1, 0 | 1, 0 |
 
 - **B3LYP in def2-TZVP fits best of every refinement here:** GoF 2.038 with cluster charges and
@@ -923,20 +940,20 @@ On the 7-molecule cluster:
   2.695 with RHF, 2.038 against 2.079 with B3LYP. In def2-SVP it is the other way round.
 - **The basis matters as much as the environment:** for RHF on the cluster, def2-TZVP lowers GoF
   from 3.077 to 2.695 with free ADPs.
-- **Free ADPs are still significantly better.** The Hamilton ratio of three correlated soft
-  modes against free ADPs is 1.022–1.030 in the four cases, against 1.0129 needed. The
-  correlated soft modes improve significantly on TLS + U^high with B3LYP (1.0142 with cluster
+- **Free ADPs are still significantly better.** The Hamilton ratio of TLS+St+So+Co ($`K = 3`$)
+  against free ADPs is 1.022–1.030 in the four cases, against 1.0129 needed. TLS+St+So+Co
+  improves significantly on TLS+St with B3LYP (1.0142 with cluster
   charges, 1.0087 on the cluster, against 1.0081 needed) and not with RHF (1.0078 and 1.0065).
-- **With B3LYP the hydrogen ADPs are best with the correlated soft modes,** S12 0.48 and 0.20
-  with cluster charges, 0.50 and 0.30 on the cluster. With RHF, TLS + U^high and the correlated
-  soft modes are alike, S12 0.4–1.1. Free ADPs give 0.9–3.4.
+- **With B3LYP the hydrogen ADPs are best with TLS+St+So+Co,** S12 0.48 and 0.20
+  with cluster charges, 0.50 and 0.30 on the cluster. With RHF, TLS+St and TLS+St+So+Co are
+  alike, S12 0.4–1.1. Free ADPs give 0.9–3.4.
 - **The wags are determined here and are not zero.** With correlations, the two wags refine to
   111(22) and 167(19) with RHF and to 119(17) and 174(14) with B3LYP on the cluster, and to
   94(21), 152(18) and 109(16), 163(14) with cluster charges. These imply 630–1170 cm⁻¹, at
   and above the crystal's NH₂ bands (next section but one).
 
-**The soft modes in the crystal environment,** in def2-SVP. The model K soft (10), uncorrelated,
-for the same sequence of $`K`$ soft modes, with Σ held positive (§2.4). $`K = 0`$ is TLS + U^high. Each entry is GoF, with $`p_{\rm eff}`$ in brackets.
+**The soft modes in the crystal environment,** in def2-SVP. The model TLS+St+So (10), uncorrelated,
+for the same sequence of $`K`$ soft modes, with Σ held positive (§2.4). $`K = 0`$ is TLS+St. Each entry is GoF, with $`p_{\rm eff}`$ in brackets.
 
 | method | environment | K = 0 | K = 1 | K = 2 | K = 3 | K = 4 | free |
 |---|---|---|---|---|---|---|---|
@@ -958,8 +975,8 @@ for the same sequence of $`K`$ soft modes, with Σ held positive (§2.4). $`K = 
 
 ### Urea: correlations
 
-The model K soft, correlated (11): the same refinements with the soft modes' correlations refined
-as well (§1.8). Its $`K = 0`$ case is TLS + U^high, in the tables above.
+The model TLS+St+So+Co (11): the same refinements with the soft modes' correlations refined
+as well (§1.8). Its $`K = 0`$ case is TLS+St, in the tables above.
 
 | method | environment | K | parameters | $`p_{\rm eff}`$ | GoF | H1: U_iso ratio, S12 | H3: U_iso ratio, S12 |
 |---|---|---|---|---|---|---|---|
@@ -972,7 +989,7 @@ as well (§1.8). Its $`K = 0`$ case is TLS + U^high, in the tables above.
 | B3LYP | cluster charges | 4 | 23 | 21.2 | 2.515 | 1.15, 0.44 | 1.14, 0.32 |
 | B3LYP | 7-molecule cluster | 3 | 20 | 19.6 | 2.428 | 1.21, 0.68 | 1.13, 0.28 |
 
-- **Three soft modes with their correlations are the best motion model.** In every environment
+- **TLS+St+So+Co with $`K = 3`$ is the best motion model.** In every environment
   $`K = 3`$ with correlations is significantly better than $`K = 2`$; $`K = 4`$ is not better
   than $`K = 3`$.
 - **B3LYP with cluster charges and $`K = 3`$ with correlations comes closest to free ADPs:** GoF
@@ -1018,7 +1035,7 @@ modes, and the amplitude refined for the isolated molecule with the frequency it
 
 ### Urea: the rigid-body tensors
 
-The rigid-body motion from def2-SVP, Hirshfeld, TLS + U^high, about the centre of mass (8
+The rigid-body motion from def2-SVP, Hirshfeld, TLS+St, about the centre of mass (8
 parameters on the mm2 site). The element in row $`a`$ and column $`b`$ of $`S`$ is $`S_{ab} = \langle \lambda_a t_b \rangle`$: rows go with the components of the rotation vector, columns with those of the translation.
 
 ```math
@@ -1044,10 +1061,10 @@ partition is described in `docs/REPORT_ON_SALVADOR_MODELS.md`.
 |---|---|---|---|---|---|---|---|---|---|
 | def2-SVP | TFVC | free | 27 | 3.461 | 0.0188 | 1.036(5) | 1.025(5) | 1.2556(4) | 0.049(4) / 0.042(2) |
 | def2-SVP | TFVC | TLS | 17 | 3.815 | 0.0182 | 1.032(5) | 1.035(4) | 1.2564(5) | 0.0340(13) / 0.0331(12) |
-| def2-SVP | TFVC | TLS + U^high | 17 | 3.565 | 0.0185 | 1.037(5) | 1.028(4) | 1.2560(4) | 0.0458(14) / 0.0397(12) |
+| def2-SVP | TFVC | TLS+St | 17 | 3.565 | 0.0185 | 1.037(5) | 1.028(4) | 1.2560(4) | 0.0458(14) / 0.0397(12) |
 | def2-TZVP | TFVC | free | 27 | 3.098 | 0.0170 | 1.032(4) | 1.017(4) | 1.2560(4) | 0.049(3) / 0.0399(19) |
 | def2-TZVP | TFVC | TLS | 17 | 3.446 | 0.0166 | 1.027(4) | 1.024(4) | 1.2566(4) | 0.0348(12) / 0.0325(10) |
-| def2-TZVP | TFVC | TLS + U^high | 17 | 3.165 | 0.0168 | 1.033(4) | 1.019(3) | 1.2562(4) | 0.0468(12) / 0.0390(10) |
+| def2-TZVP | TFVC | TLS+St | 17 | 3.165 | 0.0168 | 1.033(4) | 1.019(3) | 1.2562(4) | 0.0468(12) / 0.0390(10) |
 | neutron | | | | | | 1.006 | 1.000 | | |
 
 The same refinements against the neutron ADPs (U_iso ratio and S12, as before):
@@ -1056,19 +1073,19 @@ The same refinements against the neutron ADPs (U_iso ratio and S12, as before):
 |---|---|---|---|---|---|---|---|
 | def2-SVP | TFVC | free | 3.461 | 1.36 | 3.42 | 1.26 | 1.18 |
 | def2-SVP | TFVC | TLS | 3.815 | 0.93 | 1.69 | 0.99 | 2.74 |
-| def2-SVP | TFVC | TLS + U^high | 3.565 | 1.26 | 0.88 | 1.19 | 0.46 |
+| def2-SVP | TFVC | TLS+St | 3.565 | 1.26 | 0.88 | 1.19 | 0.46 |
 | def2-TZVP | TFVC | free | 3.098 | 1.34 | 2.28 | 1.20 | 0.66 |
 | def2-TZVP | TFVC | TLS | 3.446 | 0.95 | 1.81 | 0.98 | 2.82 |
-| def2-TZVP | TFVC | TLS + U^high | 3.165 | 1.28 | 1.02 | 1.17 | 0.38 |
+| def2-TZVP | TFVC | TLS+St | 3.165 | 1.28 | 1.02 | 1.17 | 0.38 |
 
-- **Hirshfeld atoms fit better than TFVC atoms** with free ADPs and with TLS + U^high. With TLS
+- **Hirshfeld atoms fit better than TFVC atoms** with free ADPs and with TLS+St. With TLS
   the two differ by less than 0.07 in GoF.
-- **The ADP models rank as with Hirshfeld atoms.** TLS + U^high fits better than TLS, and free
-  ADPs fit significantly better than TLS + U^high: Hamilton ratios 1.036 (def2-SVP) and 1.028
+- **The ADP models rank as with Hirshfeld atoms.** TLS+St fits better than TLS, and free
+  ADPs fit significantly better than TLS+St: Hamilton ratios 1.036 (def2-SVP) and 1.028
   (def2-TZVP), against 1.016 needed.
 - **TFVC makes the N–H bonds 0.01–0.04 Å longer** than Hirshfeld does, further from neutron.
 - **Free hydrogen ADPs have better shapes with TFVC** (S12 0.7–3.4, against 5.1–8.1 with
-  Hirshfeld). With TLS and TLS + U^high the hydrogen ADPs are nearly the same with either
+  Hirshfeld). With TLS and TLS+St the hydrogen ADPs are nearly the same with either
   partition: they depend on the motion model, not on the density.
 
 ### Urea: two-centre smearing
@@ -1113,6 +1130,12 @@ started at 50 cm⁻¹ and refined. In the original method the atoms are spherica
 (Butkiewicz et al., 2025) uses aspherical form factors computed beforehand, by HAR or from a
 databank, and read from a `.tsc` file.
 
+**In the names of §1.8, NoMoRe is St+So on the modes of the whole cell.** Its stiff modes are fixed
+(St), and its low modes have refined amplitudes (So), but the modes are those of the crystal at the
+Γ point, not of one molecule. There is no TLS term, because the lattice modes carry the
+whole-molecule motion, with fixed shapes. There is no Co term: the coupling of internal and
+whole-molecule motion is built into the periodic mode shapes and is fixed, not refined.
+
 **What is the same.**
 
 - **The refined numbers are mode amplitudes.** By (6), a scaled frequency $`s_k\omega_k`$ and the
@@ -1133,7 +1156,8 @@ databank, and read from a `.tsc` file.
 | internal modes | from the periodic Hessian of the crystal | from a molecular Hessian: isolated molecule, cluster charges or a cluster |
 | coupling of internal and whole-molecule motion | fixed by the periodic mode shapes | refined as $`C_t`$ and $`C_\lambda`$, held toward 0 (§1.8) |
 | mixing of soft modes | none | refined as $`\Sigma_Q`$ |
-| refined motion parameters, urea | 9 | 8 (TLS + U^high) to 11 (3 soft, correlated) |
+| model, in the names of §1.8 | St+So on the cell's Γ-point modes | TLS+St to TLS+St+So+Co |
+| refined motion parameters, urea | 9 | 8 (TLS+St) to 11 (TLS+St+So+Co, $`K = 3`$) |
 | parameters | frequencies, not linear in the ADPs | elements of Σ, linear, with a positivity restraint |
 | atoms | spherical, or fixed aspherical form factors | Hirshfeld atoms from a density recomputed as the refinement proceeds |
 | derivatives | numerical; frequencies and positions refined in separate blocks in the original program, together in AAM_NoMoRe | analytic, one full matrix |
@@ -1142,7 +1166,7 @@ databank, and read from a `.tsc` file.
 
 **Urea, side by side.** With twelve refined modes, the mean similarity index of the hydrogen ADPs
 to neutron is 1.00 from the B3LYP/6-31G(d,p) modes and 0.85 from B3LYP/TZP. Here it is 0.43–0.88
-per hydrogen with TLS + U^high, and 0.20–0.48 with three correlated soft modes in a crystal
+per hydrogen with TLS+St, and 0.20–0.48 with TLS+St+So+Co ($`K = 3`$) in a crystal
 environment (§5). The two refinements use different selections of the same measurement (1045 and
 817 reflections) and different weights, so only the ADPs, not the fits, can be compared.
 
