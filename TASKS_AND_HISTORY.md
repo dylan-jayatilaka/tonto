@@ -130,12 +130,10 @@ happens: the σ's may be overestimated, and overfitting seems unlikely; refining
 it, but there are no F² data. The gas-phase SCF stopped on the energy test (ΔE 4e-5) with the DIIS
 error 7e-3, within Dylan's limits for an SCF (ΔE at most 1e-3, DIIS error at most 0.02).
 
-**3. Branch `yq28-sort-test`: a test that the fit plots survive 21534 reflections.**
-`tests/long/yq28_IAM_fit_plots`, one IAM cycle then `put_data_analysis`, 10 s. A binary from
-before the heap sort (`53c6bc0a`) dies on it, exit 139; the current one passes. Pushed; the
-reference is being blessed on achari2 in `~/github/tonto-jemb` (`bless_yq28.sh`, log
-`bless_yq28.log`: reference build, short suite, the new test, blessed, rerun). When it is green,
-commit `stdout` from there and merge to `develop` on Dylan's word.
+**3. Done: a test that the fit plots survive 21534 reflections.** `tests/long/yq28_IAM_fit_plots`,
+one IAM cycle then `put_data_analysis`, 10 s on the Mac. A binary from before the heap sort
+(`53c6bc0a`) dies on it, exit 139. Blessed on achari2 (short suite green there) and merged to
+`develop` on 2026-12-01 (`781a7e1e`); branch `yq28-sort-test` deleted.
 
 ## 2026-11-30: mode-fitting paper for Bürgi, draft due 17 December; NoMoRe compared
 
