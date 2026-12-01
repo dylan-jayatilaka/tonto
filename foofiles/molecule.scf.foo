@@ -798,7 +798,7 @@ contains
       if (.SCF_data.using_cluster_charges) then
          ! Add cluster charges if needed
          ! NOTE: includes the self-consistent case
-         if (NOT .partition_info_made) then
+         if (NOT .partition_info_made AND .SCF_data.frozen_cluster_charges==" ") then
             ENSURE(.crystal.allocated,"no crystal")
             .make_atom_partition_info
          end
@@ -1187,6 +1187,12 @@ contains
       charge :: VEC{REAL}@
       n_charges :: INT
 
+      ! Frozen charges are read once and never remade
+      if (.SCF_data.frozen_cluster_charges/=" ") then
+         if (.SCF_data.cluster_charges.deallocated) .read_frozen_cluster_charges
+         return
+      end
+
       ! Make the atomic charges and moments afresh, by the partition model
       .partition_info_made = FALSE
       .make_atom_partition_info(need_moments=TRUE)
@@ -1233,6 +1239,37 @@ contains
 
    end
 
+   read_frozen_cluster_charges :: leaky
+   ! Read the frozen cluster charges, then set to zero those that stand for
+   ! atoms of this molecule: each cluster atom has three charges, the first
+   ! at the atom, and a molecule made of a central molecule and explicit
+   ! neighbours replaces the charges of the neighbours by their atoms.
+      self :: INOUT
+
+      x :: VEC{REAL}(3)
+      a,i,n_removed :: INT
+
+      ! Read them
+      .SCF_data.read_frozen_cluster_charges_file
+      DIE_IF(mod(.SCF_data.cluster_charges.dim,3)/=0,"three frozen charges per cluster atom expected")
+
+      ! Remove the charges at the atoms; 0.1 bohr is far below any bond
+      n_removed = 0
+      do a = 1,.n_atom
+         x = .atom(a).position
+         do i = 1,.SCF_data.cluster_charges.dim,3
+            if (norm2(.SCF_data.cluster_charge_positions(:,i)-x)>0.1d0) cycle
+            .SCF_data.cluster_charges(i:i+2) = ZERO
+            n_removed = n_removed + 1
+         end
+      end
+
+      stdout.flush
+      stdout.show("Frozen cluster charges read     =",.SCF_data.cluster_charges.dim)
+      stdout.show("Charge sites replaced by atoms  =",n_removed)
+
+   end
+
    make_cluster_charge_mx(Z) :: leaky
    ! Make the point charge matrix "Z" from the point charges in .atom
    ! and the positions derived from ".SCF_data.cluster".
@@ -1244,11 +1281,20 @@ contains
    ENSURE(.atom.allocated,"no atom list")
    ENSURE(.crystal.allocated,"no crystal data")
    ENSURE(.SCF_data.allocated,"no SCF_data")
-   ENSURE(.partition_info_made, "no Hirshfeld atom moments")
+   ENSURE(.partition_info_made OR .SCF_data.frozen_cluster_charges/=" ", "no Hirshfeld atom moments")
 
       charge  :: VEC{REAL}@
       pos :: MAT{REAL}@
       n_charges :: INT
+
+      ! Frozen charges: read once, used unchanged
+      if (.SCF_data.frozen_cluster_charges/=" ") then
+         DIE_IF(.SCF_data.using_SC_cluster_charges,"frozen cluster charges cannot be self-consistent")
+         DIE_IF(.SCF_data.embedding_radius>ZERO,"frozen cluster charges do not take the embedding")
+         if (.SCF_data.cluster_charges.deallocated) .read_frozen_cluster_charges
+         .make_point_charge_mx(Z,.SCF_data.cluster_charge_positions,.SCF_data.cluster_charges)
+         return
+      end
 
       ! Set up the cluster ... leaky
       .SCF_data.cluster.destroy
@@ -3038,8 +3084,17 @@ contains
    ENSURE(.SCF_data.allocated,"no SCF_data")
 
       name :: STR
+      e :: REAL
 
       .SCF_data.put_results(.crystal)
+
+      ! With frozen charges the nuclei-charge energy completes the energy
+      if (.SCF_data.frozen_cluster_charges/=" ") then
+         e = .nuclear_cluster_charge_energy
+         stdout.flush
+         stdout.show("Nuclear-charge energy           =",e)
+         stdout.show("Energy with nuclear-charge term =",.SCF_data.energy+e)
+      end
 
       if (.SCF_data.save_cluster_charges) then
          name = trim(.name) // ".gaussian-point-charges"
@@ -3063,10 +3118,12 @@ contains
       .put_archive(.MO_energies,"MO_energies",with_lambda=TRUE)
       .put_archive(.density_mx,"density_mx",with_lambda=TRUE)
 
-      ! Put out cluster charges
+      ! Put out cluster charges; the second file can be frozen
       if (.SCF_data.cluster_charges.allocated) then
          name = trim(.name) // ".gaussian-point-charges"
          .SCF_data.put_cluster_charges(name)
+         name = trim(.name) // ".cluster_charges"
+         .SCF_data.put_frozen_cluster_charges(name)
       end
 
       ! Aimall wfx file, modified by Florian?
@@ -6615,6 +6672,27 @@ contains
    ! case default
    !    DIE("unknown scf kind, "//trim(SCF_kind))
 
+      end
+
+   end
+
+   nuclear_cluster_charge_energy result (res) :: pure
+   ! Return the electrostatic energy of the nuclei in the field of the
+   ! saved cluster charges, in hartree. The SCF energy leaves it out; it
+   ! is needed when the nuclei move and the charges stay fixed.
+      self :: IN
+      res :: REAL
+
+      R :: VEC{REAL}(3)
+      a,q :: INT
+
+      res = ZERO
+      if (.SCF_data.cluster_charges.deallocated) return
+      do a = 1,.atom.dim
+      do q = 1,.SCF_data.cluster_charges.dim
+         R = .atom(a).position - .SCF_data.cluster_charge_positions(:,q)
+         res = res + .atom(a).nuclear_charge*.SCF_data.cluster_charges(q)/norm2(R)
+      end
       end
 
    end
