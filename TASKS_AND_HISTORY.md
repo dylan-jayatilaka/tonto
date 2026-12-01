@@ -78,6 +78,63 @@ because by then it held far more than deferred items.)*
 | [Re-engineering](#re-engineering-flattening-the-object-model-and-first-class-parallelism) | Flattening the object hierarchy inside Foo, and the move to a language with first-class parallelism |
 | [Archive](#done-resolved-and-closed-archive) | Done, resolved, and won't-do — kept for the reasoning |
 
+## START HERE (2026-12-01): mode fitting and anharmonicity next; `tls-torsions` brought up to `develop`; branches tidied
+
+**J embedding is closed.** `j-embedding` was merged to `develop` on 2026-11-18 and its branch
+deleted. One decision from it still waits for Dylan: `kind= fragment-rks` runs RHF fragments unless
+`use_default_guess_options= FALSE` (see the 2026-11-18 entry below).
+
+**Branches, tidied 2026-12-01 on Dylan's word.** Deleted here and on GitHub, each checked to be
+wholly contained in `develop` first: `j-embedding`, `inertial-adps`, `external-density`,
+`cluster-walls-dev`, `tfvc-polar-scans`, `fix-rho-grid-cycle`, `grid-optimization`, the snapshots
+`wip/sauce` and `wip/m1180-9a60` (the latter is this Mac's automatic snapshot branch and comes
+back by itself), and `damping-repair` (its first, too-broad damping fix was replaced on `develop`
+by `4637de13`). The local `antlr4` and the worktrees of the deleted branches are gone; untracked
+scripts saved in `~/tonto-runs/2026-12-01_branch_cleanup/`. Kept: `tfvc-names` (checked out in
+`~/tonto`, where a long-running session lives), `exact-final-energy` (WIP, do not merge),
+`develop-gfortran-16`, and the branches that are not ours to touch: `Nice-branch`, `Lolo_CP2K`,
+`Lolo2`, `gh-pages`. A peer is working on `frozen-cluster-charges`, `frozen-charges-neighbours`,
+`eps-own`, `cluster-walls` and `wall-scans-xh`: leave them alone. `master` is 55 commits behind
+`develop`.
+
+**Lesson (Dylan).** Before a run, a diagnosis or a branch report, fetch and read what is new on
+`develop` against the binary in use. The YQ28 crash below had been fixed on `develop` five days
+before it was diagnosed again from an old binary.
+
+**1. `tls-torsions`: torsions about single bonds and exact positivity, ready to finish.** Worktree
+`~/tonto-tls-torsions`, pushed. `develop` merged in (`81c7a798`; the task-file conflict kept both
+sides). `docs/REPORT_ON_MODE_FITTING.md` now documents the method: §1.12 torsions (eq. 12), §2.4
+positivity as exact constraints (held directions, null-space solve, release by Lagrange
+multiplier), §3 keywords, §4 routines, two references. Release build with libxc in
+`~/tonto-tls-torsions/build`. Still to do, in order:
+- Rerun the six gly-L-ala models with the merged build, in a new run folder: inputs `tH_none`
+  (TLS+St), `gH_c200_soft` (TLS+St+So), `gH_free`, `bT` (+To), `bTS` (+So+To), `bTc` (+To+Co) in
+  `~/tonto-runs/2026-10-14_motion_studies/`. October's numbers, from an older build: GoF 3.5940,
+  2.6392, 1.6330, 2.9050, 2.5305, 1.8539 (N_p 81, 86, 181, 86, 91, 126); 2531 reflections.
+- Write "Gly–Ala: torsions" in REPORT §5 from the new numbers, with the Hamilton ratios, and the
+  "+To" rows of the model table at the head of §5.
+- Short and long suites on achari2; the change from a positivity restraint to exact constraints
+  may move the TLS test references; bless what moves there. Then merge to `develop` on Dylan's word.
+- The torsions bear on the paper for Bürgi (entry below; draft due 17 December).
+
+**2. Anharmonic HAR of YQ28, RHF/def2-TZVP, done.** `~/tonto-runs/2026-11-30_yq28_anharmonic_HAR`
+(Mac and achari2), cluster charges to 8 Å, Hirshfeld atoms, 21534 reflections at F/σ > 4, started
+from the harmonic HAR of `2026-11-20_yq28_anharmonic_HAR`. Harmonic: GoF 1.0603, R(F) 0.0297,
+307 parameters, residual density +1.012/−0.969 e Å⁻³. Anharmonic on S, Cl1, Cl2: GoF 0.9853, R(F)
+0.0276, 382 parameters, residual +0.489/−0.527. Hamilton ratio of Rw 1.078 against about 1.003
+needed at α = 0.005. `refine_4th_order_for_atoms=` refines third- and fourth-order Gram–Charlier
+terms (25 per atom), which was not known before the run. No dispersion correction (the test values
+in the yq28 IAM tests are not real ones). Run with `ulimit -s unlimited`, on a binary from before
+the heap sort. Open for Dylan: fourth order only; GoF below 1 (σ's too large?); the SCF stops on
+the energy test with the DIIS gradient still about 7e-3 at `convergence= 0.0001`.
+
+**3. Branch `yq28-sort-test`: a test that the fit plots survive 21534 reflections.**
+`tests/long/yq28_IAM_fit_plots`, one IAM cycle then `put_data_analysis`, 10 s. A binary from
+before the heap sort (`53c6bc0a`) dies on it, exit 139; the current one passes. Pushed; the
+reference is being blessed on achari2 in `~/github/tonto-jemb` (`bless_yq28.sh`, log
+`bless_yq28.log`: reference build, short suite, the new test, blessed, rerun). When it is green,
+commit `stdout` from there and merge to `develop` on Dylan's word.
+
 ## 2026-11-30: mode-fitting paper for Bürgi, draft due 17 December; NoMoRe compared
 
 Dylan meets Hans-Beat Bürgi on 17 or 18 December 2026 and wants a draft paper on mode fitting by

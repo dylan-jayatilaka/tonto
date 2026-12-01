@@ -305,7 +305,8 @@ zero, TLS+St+So+Co, (11), is TLS+St+So, (10); with $`K = 0`$ as well, it is TLS+
 | TLS+St+So+Co | (11) | correlations of the soft modes with the rigid-body motion and with each other | and $`C_t`$, $`C_\lambda`$, $`\Sigma_Q`$ off-diagonal |
 
 In these names, normal-mode refinement (NoMoRe, §1.9) is St+So applied to the Γ-point modes of the whole
-crystal cell, with no TLS term and no refined correlations.
+crystal cell, with no TLS term and no refined correlations. Torsions about single bonds (§1.12) can
+be added to any of the four.
 
 **The correlation coefficient** of coordinates $`p`$ and $`q`$ is
 $`\rho_{pq} = \Sigma_{pq} / (\Sigma_{pp}\Sigma_{qq})^{1/2}`$, between −1 and 1. The cross terms are
@@ -405,6 +406,42 @@ Rotational invariance gives a similar sum rule only where the gradient is zero. 
 that is not stationary, such as a crystal geometry, the rotations are not exact zero modes of H,
 and the projection in §1.5 step 2 is an approximation.
 
+### 1.12 Torsions about single bonds
+
+A group that turns about a single bond, such as a methyl or a carboxylate group or one half of a
+backbone, may move more in the crystal than the Hessian of the isolated molecule says. Its motion
+may also be spread over several normal modes. A torsion puts that motion in directly, as a
+coordinate of its own.
+
+A torsion about the bond from atom $`a`$ to atom $`b`$ turns the atoms on $`b`$'s side by an angle
+$`\tau`$ about the unit vector $`\hat{\mathbf{e}}`$ from $`a`$ to $`b`$. Atom $`i`$ on that side moves by
+
+```math
+\mathbf{d}_i = \hat{\mathbf{e}} \times (\mathbf{r}_i - \mathbf{r}_b) \qquad (12)
+```
+
+per radian, where $`\mathbf{r}_i`$ and $`\mathbf{r}_b`$ are the positions of atoms $`i`$ and $`b`$. The atoms on
+$`a`$'s side do not move. This is the internal torsion of an attached rigid group (Schomaker and
+Trueblood, 1998).
+
+**Which side turns does not matter.** As for a normal mode (§1.5), the vector of the
+$`\mathbf{d}_i`$ is mass-weighted, the six rigid-body motions are projected out of it, it is
+normalised, and the mass weighting is removed again. Turning $`a`$'s side instead differs from
+turning $`b`$'s side by a rigid rotation, which the projection removes, so both give the same
+vector. The torsion coordinate then has the units of a normal coordinate, and its refined
+amplitude gives an implied frequency through (6), as for a soft mode.
+
+**In the model.** Each torsion is one more coordinate $`Q`$ in $`\mathbf{v}`$ of (11), with
+$`\mathbf{d}_i`$ as its column of $`B_i`$. Its mean-square amplitude and its correlations go into the
+same Σ, and are refined, correlated and kept positive exactly as for a soft mode (§2.4). The one
+difference is that a torsion has no harmonic amplitude, so its amplitude is not restrained. For
+its scale $`c_p`$ in §2.4, Tonto uses the amplitude (6) at a nominal 100 cm⁻¹. Torsions add to any of
+the models of §1.8; "+To" in a model's name says they are in it.
+
+**Which bonds.** Tonto takes every bond between two heavy atoms that is single (not double,
+conjugated or an amide bond), lies in no ring, and has more than one atom on each side.
+`torsion_bonds=` names the bonds instead.
+
 
 ## 2. Refining against the structure factors
 
@@ -472,7 +509,7 @@ refinement minimises
 \chi^2 + \sum_j \frac{(g_j - g_j^0)^2}{\sigma_j^2} . \qquad (14)
 ```
 
-There are three kinds. Each uses a **scale** $`c_p`$ for coordinate $`p`$ of $`\mathbf{v}`$: its diagonal element
+There are two kinds; positivity is held exactly instead, as described below. Each uses a **scale** $`c_p`$ for coordinate $`p`$ of $`\mathbf{v}`$: its diagonal element
 $`\Sigma_{pp}`$ for a translation or libration (at least 1/1000 of the largest diagonal element of
 $`T`$ or $`L`$), and for a soft mode the harmonic amplitude (6) at its $`|\omega_k|`$.
 
@@ -485,11 +522,6 @@ $`T`$ or $`L`$), and for a soft mode the harmonic amplitude (6) at its $`|\omega
   $`\sigma_{pq} = f_\rho\, (c_p c_q)^{1/2}`$. $`f_\rho`$ is `correlation_restraint=`, 0.5 by default, one number
   for all pairs. Since $`(c_p c_q)^{1/2}`$ is the largest value $`|\Sigma_{pq}|`$ can have, this is the same as
   holding the correlation coefficient $`\rho_{pq}`$ toward 0 with uncertainty $`f_\rho`$.
-- **Positivity.** At the start of each refinement cycle Σ is diagonalised. For each eigenvector
-  $`\mathbf{w}`$ with a negative eigenvalue, $`g = \mathbf{w}^{\mathsf T}\Sigma\,\mathbf{w}`$ is held toward 0 with uncertainty
-  $`\sigma_w = \sum_p w_p^2 c_p / 100`$. This holds Σ on the boundary $`\Sigma \ge 0`$ while the data push
-  against it. When they stop pushing, the eigenvalue comes out positive and the restraint is
-  dropped at the next cycle. `use_positive_tls_sigma=` switches it, on by default.
 
 **What a restraint means.** A restraint is an extra observation, the same as a bond-length
 restraint in a conventional refinement: alongside the reflections, the fit is told "this
@@ -538,18 +570,45 @@ not on $`\rho_{pq}`$, which is not. Its uncertainty $`\sigma_{pq}`$ uses the sca
 fixed for the cycle and updated before the next. So within a cycle every restraint is an exact
 linear observation and nothing is linearised. At convergence it holds $`\rho_{pq}`$ toward 0 with
 uncertainty $`f_\rho`$; the change of the scales with the parameters is not differentiated, which
-for a weak restraint makes no practical difference. The positivity restraint works the same way:
-the eigenvector $`\mathbf{w}`$ is fixed for the cycle, and $`\mathbf{w}^{\mathsf T}\Sigma\,\mathbf{w}`$ is linear in Σ.
+for a weak restraint makes no practical difference.
 
-**Why positivity is a restraint and not Σ = C Cᵀ.** Writing Σ as $`C C^{\mathsf T}`$ with $`C`$ lower triangular
+**Positivity, held exactly.** Σ must stay positive semidefinite (§1.8). A restraint cannot ensure
+this: when the data push hard, as they do when GoF is well above 1, they win against any fixed
+uncertainty. So Tonto holds Σ on the boundary exactly, by an active-set method (Nocedal and Wright,
+2006, §16.5). It keeps a set of **held directions** $`\mathbf{w}_h`$, unit vectors in the space of the
+coordinates $`\mathbf{v}`$, and requires $`\mathbf{w}_h^{\mathsf T}\Sigma\,\mathbf{w}_h = 0`$ for each, after the shift.
+Each is a linear equation in the shifts of the parameters. Stacking
+them gives $`K\, \Delta\mathbf{p} = \mathbf{t}`$, one row of $`K`$ and one element of $`\mathbf{t}`$ per held direction,
+with $`t_h = -\mathbf{w}_h^{\mathsf T}\Sigma\,\mathbf{w}_h`$ for the current Σ.
+
+- **Adding.** At the start of each refinement cycle Σ is diagonalised. Each eigenvector with a
+  negative eigenvalue, less its part along the directions already held and normalised, is added
+  to the set.
+- **Solving.** The normal equations with the restraints (below) are solved with $`K\,\Delta\mathbf{p} = \mathbf{t}`$
+  held exactly, by the null-space method. A QR factorisation of $`K^{\mathsf T}`$ gives the shortest
+  solution $`\Delta\mathbf{p}_0`$ of the constraints, and a matrix $`Z`$ whose orthonormal columns span
+  the shifts that leave them unchanged. Then $`\Delta\mathbf{p} = \Delta\mathbf{p}_0 + Z\,\mathbf{y}`$, and $`\mathbf{y}`$ solves the
+  normal equations projected onto those columns. A constraint that depends on the others is
+  dropped.
+- **Releasing.** The solve also gives the Lagrange multiplier $`\mu_h`$ of each constraint: how
+  strongly the data and the restraints push against it. A negative $`\mu_h`$ means they pull that
+  direction back to positive values, and it is released at the next cycle. Otherwise it stays
+  held, from one cycle to the next. Starting each cycle afresh would release a direction whose
+  amplitude is near zero and catch it again every cycle, and the Hirshfeld cycles would not settle.
+
+The covariance of $`\mathbf{p}`$ has no variance across a held direction, and such a direction counts as
+no parameter in $`p_{\rm eff}`$ (below). `use_positive_tls_sigma=` switches the constraints, on by
+default.
+
+**Why positivity is not Σ = C Cᵀ.** Writing Σ as $`C C^{\mathsf T}`$ with $`C`$ lower triangular
 (its Cholesky factor) and refining $`C`$ makes Σ positive semidefinite by construction. Tonto does
 not do this, for three reasons.
 - **Site symmetry.** The symmetry conditions of §1.4 are linear in Σ, so the allowed Σ are found
   as the null space of a matrix. In $`C`$ they are quadratic, and there is no such simple answer.
 - **The boundary at $`C = 0`$.** With no correlations Σ_Q is diagonal and the Cholesky form is $`a_k = c_k^2`$.
   Then $`\partial a_k/\partial c_k = 2c_k`$ is zero at $`c_k = 0`$, so the normal matrix is singular exactly
-  where the data push an amplitude to zero, and the esd there is infinite. The restraint keeps the
-  parameter linear and gives a finite esd on the boundary.
+  where the data push an amplitude to zero, and the esd there is infinite. The constraints keep
+  the parameters linear, and the esds of the directions not held stay finite.
 - **Linearity.** Σ linear in the parameters keeps the Jacobian of §2.2 constant, and the
   restraints and esds of this section unchanged.
 
@@ -569,8 +628,9 @@ and the covariance is $`(A + R)^{-1}`$. A restrained parameter is only partly fi
 p_{\rm eff} = \mathrm{tr}\left[(A + R)^{-1} A\right] ,
 ```
 
-which is the number of parameters when $`R = 0`$, and less than it when the restraints bind. A
-direction held at zero by the positivity restraint counts as almost no parameter.
+which is the number of parameters when $`R = 0`$, and less than it when the restraints bind. With
+held directions, $`(A + R)^{-1}`$ is replaced by the covariance within the constraints,
+$`Z\,[Z^{\mathsf T}(A + R)Z]^{-1} Z^{\mathsf T}`$, and each held direction removes one parameter.
 
 ### 2.5 Deciding when models overfit the data
 
@@ -627,7 +687,9 @@ In `xray_data=`:
 | `soft_mode_restraint=` | 0.5 | $`f_a`$ in §2.4: the amplitude restraint's $`\sigma`$ as a fraction of the harmonic amplitude |
 | `use_soft_mode_correlations=` | `FALSE` | `TRUE` refines the cross terms of (11): TLS+St+So+Co |
 | `correlation_restraint=` | 0.5 | $`f_\rho`$ in §2.4: the uncertainty of a correlation coefficient held toward 0 |
-| `use_positive_tls_sigma=` | `TRUE` | holds Σ positive semidefinite (§2.4) |
+| `refine_torsions=` | `FALSE` | `TRUE` adds a torsion about each single bond chosen as in §1.12 |
+| `torsion_bonds= { A B ... }` | | names the torsion bonds instead: pairs of atom labels, the second atom's side turning |
+| `use_positive_tls_sigma=` | `TRUE` | holds Σ positive semidefinite, exactly (§2.4) |
 
 **Which modes are in the model.** `soft_mode_cutoff=` splits the internal modes, and
 `refine_soft_modes=` says what happens to those below it:
@@ -713,6 +775,11 @@ Each piece of the model, and the Tonto procedure that does it.
 | p and X₀; ADPs put on the model | `CRYSTAL:set_refinement_parameters` |
 | soft modes chosen, $`\mathbf{d}_{ik}`$ and $`a_k^0`$ | `MOLECULE.PROP:make_soft_modes`, `CRYSTAL:set_soft_modes` |
 | restraints (14) | `CRYSTAL:set_TLS_restraints`, `MAT{REAL}:solve_restrained_linear_equations` |
+| torsion bonds, and the side that turns | `VEC{ATOM}:make_torsion_bonds`, `make_torsion_side` |
+| torsion vector (12), rigid-body motion projected out | `VEC{ATOM}:make_torsion_mode` |
+| torsions chosen, printed and added to the soft modes | `MOLECULE.PROP:make_torsion_modes`, `set_crystal_U_high` |
+| held directions: adding and releasing | `CRYSTAL:update_TLS_held_directions` |
+| the solve with the constraints held exactly | `MAT{REAL}:solve_constrained_linear_equations`, `LEAST_SQUARES:solve_normal_equations` |
 | T, L, S with esds | `CRYSTAL:put_TLS_results` |
 | refined amplitudes, implied frequencies | `CRYSTAL:put_soft_mode_results`, `CRYSTAL:frequency_for_amplitude` |
 | correlation coefficients | `CRYSTAL:put_soft_mode_correlations` |
@@ -1238,8 +1305,12 @@ further experimental errors to keep in mind (Jayatilaka and Dittrich, 2008). The
 ## References
 
 - V. Schomaker and K. N. Trueblood, *Acta Cryst.* B24, 63 (1968): rigid-body motion, T, L, S.
+- V. Schomaker and K. N. Trueblood, *Acta Cryst.* B54, 507 (1998): internal torsions of attached
+  rigid groups, correlated with the overall motion.
 - A. P. Scott and L. Radom, *J. Phys. Chem.* 100, 16502 (1996): harmonic frequency scale factors.
 - W. C. Hamilton, *Acta Cryst.* 18, 502 (1965): significance tests on the crystallographic R factor.
+- J. Nocedal and S. J. Wright, *Numerical Optimization*, 2nd ed., Springer (2006), §16.5: active-set
+  methods for inequality constraints.
 - S. Swaminathan, B. M. Craven and R. K. McMullan, *Acta Cryst.* B40, 300 (1984): urea, neutron, 123 K.
 - D. Jayatilaka and B. Dittrich, *Acta Cryst.* A64, 383 (2008): Hirshfeld atom refinement;
   Table 6 gives the urea neutron ADPs used here.
