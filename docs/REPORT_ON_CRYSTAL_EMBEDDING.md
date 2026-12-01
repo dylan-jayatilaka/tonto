@@ -227,6 +227,8 @@ In `scfdata=`:
 | `use_embedding_schwarz_test=` | `TRUE` | skip the embedding integrals that the Schwarz test (5) shows to be negligible; `FALSE` computes them all |
 | `use_SC_cluster_charges=` | `FALSE` | must be `TRUE`: the embedding replaces the charges of the neighbours' atoms |
 | `cluster_radius=` | 6 Å | must reach every atom of every neighbour; the job stops if one is missing |
+| `save_cluster_charges=` | `FALSE` | write the final self-consistent cluster charges to `<name>.cluster_charges`, for `frozen_cluster_charges=` |
+| `frozen_cluster_charges=` | none | read the cluster charges from this file and keep them unchanged; the charges at any atom of the molecule (within 0.1 bohr) are removed, so explicit neighbours replace their own charges. The output adds the energy of the nuclei in the charges' field, "Energy with nuclear-charge term", which is the energy to differentiate when atoms move. Not with `use_SC_cluster_charges=` or `embedding_radius=` |
 
 The embedding works with dipole cluster charges only (not `use_qq_cluster_charges=`) and with
 Cartesian basis functions only (not `use_spherical_basis=`), since only Cartesian shells are

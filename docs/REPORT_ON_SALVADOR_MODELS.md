@@ -433,7 +433,33 @@ def2-TZVP:
   U_iso, and U_iso values about 15 % smaller, as in urea. The heavy atoms are identical.
 - **The larger basis changes nothing in the comparison.**
 
-## 7. What is not done
+## 7. How rigidly an atom follows its nucleus
+
+Refinement assumes that each atom's density moves rigidly with its nucleus. Two keywords on the
+molecule measure how well a model's atom does that. Both need a converged restricted SCF first,
+tightly converged, because they difference two SCFs with a nucleus moved by $`\pm 0.01`$ bohr.
+Let $`\mathbf d`$ be the change in the molecular density per unit move of nucleus $`A`$, and
+$`\mathbf m = -\nabla\rho_A`$ the change if atom $`A`$ moved rigidly. The rigid-atom error along a
+unit vector $`\mathbf e`$ is
+
+```math
+\varepsilon = \frac{\int |\mathbf e\cdot(\mathbf d - \mathbf m)|^2\, d\mathbf r}{\int |\mathbf e\cdot\mathbf d|^2\, d\mathbf r} , \qquad (5)
+```
+
+zero when the atom follows its nucleus exactly. It splits into the atom's own part,
+$`\varepsilon^{\mathrm{own}}`$, from the change of $`\rho_A`$ itself, and its neighbours' share.
+With reflection data in the job, the same ratio over the reflections, $`\varepsilon_k`$, and the
+fraction of the response the data sample are also given.
+
+| keyword | what it puts |
+|---|---|
+| `put_tfvc_wall_scans` | for every bonded pair $`A`$–$`B`$, $`\varepsilon`$, $`\varepsilon^{\mathrm{own}}`$ and the population change $`dN/dR`$ against the position of the wall between them, for wall sharpness 1 to 4, with $`\mathbf e`$ along the bond; the Hirshfeld atom for comparison. Each pair and sharpness writes `wall_scan_A_B_n.gnu` and `plot_wall_scan_A_B_n.gnu`; `gnuplot plot_wall_scan_A_B_n.gnu` draws it |
+| `put_tfvc_wall_scans_xh` | the same, for the X–H bonds only |
+| `put_tfvc_wall_scans_polar_h` | the same, for a hydrogen moving towards its own N or O atom only |
+| `put_tfvc_atom_nonrigidity` | for every atom, $`\varepsilon`$ along and perpendicular to each bond and weighted by the atom's ADP, with the own and neighbour parts, for the TFVC atoms with walls at the density minima, the potential minima, the promolecule minima and the equal-density points, each at sharpness 1, 2 and 4, and for the Hirshfeld atom. Six SCFs per atom serve every model |
+| `put_tfvc_atom_nonrigidity_h` | the same, moving the hydrogen atoms only |
+
+## 8. What is not done
 
 - **To do: the Becke cell and the Stratmann–Scuseria cell as atom models**, aspherical and
   spherically averaged. Neither is a `partition_model=` value yet; both exist only as grid
