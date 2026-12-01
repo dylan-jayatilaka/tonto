@@ -32,9 +32,15 @@ parallel (MPI) builds for that platform.
 | [**ADPs from rigid-body motion and internal modes**](REPORT_ON_MODE_FITTING.md) | TLS refinement against F, stiff-mode ADPs from a Hessian, and results on urea |
 | [**Smearing the density between two atoms: `tc-tls`**](REPORT_ON_TC_TLS.md) | Two-centre thermal smearing from the rigid-body and mode model, its refinement, and results on urea and glycyl-L-alanine |
 | [**Smearing the density between two atoms: the averages beyond first order**](REPORT_ON_TC_TLS_AVERAGES.md) | Numerical averages over the stiff modes and the rigid-body motion, and the average over the rigid-body rotation by formula |
+| [**How each atom's electron density responds when the nuclei move**](REPORT_ON_ATOMIC_ED_RESPONSE.md) | The response of the density to nuclear displacement and electric fields, divided into atoms; rigid following and deformation; charge and dipole fluxes; uses in thermal smearing, force fields and optical properties; the literature |
+| [**Embedding the molecule of a HAR in its crystal**](REPORT_ON_CRYSTAL_EMBEDDING.md) | The Coulomb embedding by the neighbours' density rotated from the molecule's own, fragment HAR, the later exchange and orthogonality (Shukla; Manby et al.), the literature; keywords, example input, checks, the routines |
 | [**Pair stabilisers in two-centre structure factors**](REPORT_ON_PAIR_STABILIZERS.md) | The weight of each pair of atoms when a fragment's structure factor is summed over the space group; the petite list |
 | [**Angular decomposition of electron density maps**](REPORT_ON_L_DECOMPOSITION_MAPS.md) | Local-moment maps from structure factors, the expansion about a centre, Hirshfeld atoms by angular character and their populations; keywords, code, checks, urea and gly-L-ala |
+| [**The multipole Salvador atoms: `tfvc-l0` to `tfvc-l3`**](REPORT_ON_LN_TFVC.md) | The Salvador atom kept to its spherical harmonics up to l = n, nothing fitted; why the spherical atom fails; results on urea, L-alanine and glycyl-L-alanine with RHF, B3LYP and PBE0 in def2-SVP and def2-TZVP |
+| [**Spherically averaged atom models and their form factors**](REPORT_ON_SAMS.md) | The `sph-` models, the form factor and its fit to four Gaussians, the SHELX, table and BUSTER formats, the least squares and the eigensolver behind a refinement, what is not done |
+| [**The atomic density table: `INTERPOLATOR`**](REPORT_ON_INTERPOLATOR.md) | The octave table every kind of atom is kept on, the lookup without a search, how each atom fills it, the keywords, the cluster radius, the routines |
 | [**Relativity: the scalar X2C Hamiltonian**](REPORT_ON_RELATIVITY.md) | The equations and how they relate to Dyall's elimination of the small component; keywords, Gaussian nuclei, the routines, the checks against PySCF, what is left out |
+| [**Integration grids for DFT and COSX**](REPORT_ON_GRID_OPTIMIZATION.md) | How the XC and COSX grids are built from one set of parameters, how their error is measured on a fixed density, the partition, the test systems, and the results |
 | [**A sum of Gaussians for 1/r: where it wins**](REPORT_ON_GAUSSIAN_1_ON_R_FIT.md) | What a Gaussian expansion of the Coulomb kernel buys and costs: analytic integrals, grids, tensor hypercontraction, COSX, periodic systems |
 
 ## Learning
@@ -71,6 +77,8 @@ residue moving into the pages above.
 | [**Developer reference**](TONTO_DEVELOPER_INFO.md) | writing parallel (MPI) code in Foo, and build and test traps |
 | [**Deblurring density maps with a benchmarked prior**](TASK_DEBLURRING_WITH_A_PRIOR.md) | a science idea filed for later: the arguments, the relation to density modification, the protein case, and the first test |
 | [**Tonto and MPI**](TASK_MPI.md) | the parallel build's numerics and its defect register |
+| [**A shared frame for plots and cell maps**](TASK_PLOT_AXES.md) | the `PLOT_AXES` type, the local-frame moments, and cube files that VESTA reads as whole molecules |
+| [**Options and data apart, for plots and cell maps**](TASK_PLOT_OPTIONS.md) | `PLOT_OPTIONS`, `CELL_MAP_OPTIONS` and `SCF_OPTIONS` as what a user types; `PLOT_GRID` and `CELL_MAP` as the light data types; the plan |
 | [**Dispersion corrections**](TASK_DISPERSION_CORRECTIONS.md) | anomalous dispersion, Bijvoet pairs, and the residual density map |
 | [**DFT standardisation**](TASK_DFT_STANDARDISATION.md) | the DFT machinery, its silent defects, and the libxc plan |
 | [**Extinction correction**](TASK_EXTINCTION_CORRECTION.md) | why it has been dormant, its defect register, and the plan to bring it back |

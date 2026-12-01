@@ -506,6 +506,9 @@ contains
 
       stdout.head("Numerically integrate the electron density")
 
+      ! The density is made from the natural orbitals
+      if (.NOs.deallocated) .make_NOs
+
       ! Make becke grid (leaky)
       .becke_grid.put
       .becke_grid.put_atom_info
@@ -1234,8 +1237,10 @@ contains
 
 ! For DFT
 
-   set_up_becke_grid :: leaky, PURE
-   ! Set up the Becke grids and overlapping atoms
+   set_up_becke_grid :: leaky
+   ! Set up the Becke grids and overlapping atoms. For partition_scheme=
+   ! salvador, also the grid's own Salvador size adjustments, from the
+   ! promolecule radii. Not PURE, because of add_ANO_densities.
       self :: INOUT
 
    ENSURE(.basis_info_made,"no basis info")
@@ -1249,6 +1254,9 @@ contains
       .becke_grid.set_grid_data
       .destroy_XC_grid
 
+      ! The Salvador partition needs its size adjustments
+      if (.becke_grid.partition_scheme=="salvador") .make_grid_partition_chi
+
       ! ALWAYS make the overlapping atom lists
       .set_overlapping_atoms_for_atom
 
@@ -1258,8 +1266,8 @@ contains
    ! For every atom and every radial shell of its DFT grid: the shell's
    ! contribution to the electron count and to the Dirac exchange energy
    ! integrated with the angular order the pruning scheme assigns, and the
-   ! error of that and of L = 5, 11, 17, 23, 29 against L = 59 on the same
-   ! shell. Becke-partitioned like the real grid. Run on a converged
+   ! error of that and of L = 5, 11, ..., 59, 71 against L = 101 on the
+   ! same shell. Becke-partitioned like the real grid. Run on a converged
    ! restricted density. A diagnostic for the adaptive-pruning work
    ! (TASKS_AND_HISTORY.md); it says which shells are under- or over-resolved.
       self :: INOUT
@@ -1268,18 +1276,19 @@ contains
    ENSURE(.becke_grid.finalized,"no finalized becke_grid")
    ENSURE(.density_mx.is_allocated_with_genre("r "),"needs a restricted density")
 
-      Ls :: VEC{INT}(6)
+      Ls :: VEC{INT}(12)
       leb :: LEBEDEV@
       pt  :: MAT{REAL}@
       wt,rho :: VEC{REAL}@
       overlapping_atom :: VEC{INT}@
-      S,X :: VEC{REAL}(6)
+      S,X :: VEC{REAL}(12)
       a,i,k,n,nr,L,L_used,n_used,n_atom_pts :: INT
       r,wr,S_used,X_used,atom_err,atom_X :: REAL
 
-      Ls = [5,11,17,23,29,59]
+      Ls = [5,11,17,23,29,35,41,47,53,59,71,101]
 
-      if (.overlapping_atoms_for_atom.deallocated) .set_overlapping_atoms_for_atom
+      ! The grid as it now stands, with its partition's data
+      .set_up_becke_grid
 
       stdout.flush
       stdout.text("=================================================")
@@ -1288,7 +1297,7 @@ contains
       stdout.flush
       stdout.text("N     = shell contribution to the electron count")
       stdout.text("X     = shell contribution to the Dirac exchange energy, -(3/4)(3/pi)^(1/3) rho^(4/3)")
-      stdout.text("dX(L) = X at Lebedev order L minus X at L = 59; 'used' is the order the pruning scheme assigns")
+      stdout.text("dX(L) = X at Lebedev order L minus X at L = 101; 'used' is the order the pruning scheme assigns")
       stdout.flush
 
       do a = 1,.n_atom
@@ -1303,7 +1312,8 @@ contains
          stdout.text("Atom "//trim(a.to_str)//"  "//trim(.atom(a).label))
          stdout.flush
          stdout.text("  shell   r/bohr   L used  n_pts       N used         X used        dX used"// &
-                     "     dX(5)     dX(11)     dX(17)     dX(23)     dX(29)")
+                     "     dX(5)     dX(11)     dX(17)     dX(23)     dX(29)     dX(35)"// &
+                     "     dX(41)     dX(47)     dX(53)     dX(59)     dX(71)")
 
          do i = 1,nr
 
@@ -1311,7 +1321,7 @@ contains
             L_used = .becke_grid.angular_order_for_shell(a,i)
 
             ! The shell at each order, partitioned like the real grid
-            do k = 1,6
+            do k = 1,12
                L = Ls(k)
                leb.destroy
                leb.create
@@ -1360,7 +1370,7 @@ contains
                leb.destroy
             end
 
-            atom_err = atom_err + abs(X_used-X(6))
+            atom_err = atom_err + abs(X_used-X(12))
             atom_X   = atom_X + X_used
             n_atom_pts = n_atom_pts + n_used
 
@@ -1370,9 +1380,9 @@ contains
             stdout.put(n_used,width=7)
             stdout.put(S_used,width=13,precision=6,fmt="f")
             stdout.put(X_used,width=15,precision=8,fmt="f")
-            stdout.put(X_used-X(6),width=11,precision=2,fmt="e")
-            do k = 1,5
-               stdout.put(X(k)-X(6),width=11,precision=2,fmt="e")
+            stdout.put(X_used-X(12),width=11,precision=2,fmt="e")
+            do k = 1,11
+               stdout.put(X(k)-X(12),width=11,precision=2,fmt="e")
             end
             stdout.flush
 
@@ -1861,7 +1871,7 @@ contains
             key(q) = code
             key(q) = 1000*key(q) + min(sqrt(dot_product(d,d)),999.0d0)
          end
-         key.quick_sort(idx)
+         key.sort(idx)
 
          ! Runs of one octant, cut every max_pts
          q = 1
@@ -3035,7 +3045,7 @@ contains
             if (.interpolator.allocated) then
                .atom(a).make_interpolator(.interpolator)
             else
-               .make_interpolator_octaves(template)
+               .make_interpolator_template(template)
                .atom(a).make_interpolator(template)
                template.destroy
             end
@@ -3083,7 +3093,7 @@ contains
       else
 
          ! Default interpolator
-         .make_interpolator_sqrt(template)
+         .make_interpolator_template(template)
          do i = 1,.slaterbasis.dim
             .slaterbasis(i).make_interpolator(template)
          end
@@ -3120,7 +3130,7 @@ contains
 
       else
 
-         .make_interpolator_sqrt(template)
+         .make_interpolator_template(template)
          do i = 1,.coppensbasis.dim  ! Make the interpolators
             .coppensbasis(i).make_interpolator(template)
          end
@@ -3133,9 +3143,10 @@ contains
 
    end
 
-   make_interpolator_sqrt(interpolator) :: leaky
-   ! Make a non-gaussian interpolator. These typically used for
-   ! stockholder weight functions.
+   make_interpolator_template(interpolator) :: leaky
+   ! Make the template "interpolator" for the density tables of the
+   ! atoms: the defaults, with the table ending at the cluster's atom
+   ! density cutoff.
       self :: IN
       interpolator :: INTERPOLATOR@
 
@@ -3155,42 +3166,6 @@ contains
       end
       end
       end
-
-      ! Set a linear-sqrt interpolator
-      interpolator.set_interpolation_method("linear")
-      interpolator.set_range_mapping("none")
-      interpolator.set_domain_mapping("sqrt")
-      interpolator.set_table_length(900d0)
-      interpolator.set_table_spacing(0.1d0)
-
-   end
-
-   make_interpolator_octaves(interpolator) :: leaky
-   ! Make the template "interpolator" for the density of an atom with
-   ! a gaussian basis: an octave table, which resolves the core of a
-   ! heavy atom.
-      self :: IN
-      interpolator :: INTERPOLATOR@
-
-      cluster :: CLUSTER
-
-      ! Create default interpolator
-      interpolator.create
-
-      ! Reset default table eps
-      interpolator.set_table_eps(cluster.atom_density_cutoff)
-
-      ! If a saved cluster exists, use a table eps from that
-      if (.saved.allocated) then
-      if (.saved.cluster.allocated) then
-      if (.saved.cluster.info_made) then
-         interpolator.set_table_eps(.saved.cluster.atom_density_cutoff)
-      end
-      end
-      end
-
-      ! Set an octave table
-      interpolator.set_domain_mapping("octaves")
 
    end
 
@@ -3290,53 +3265,33 @@ contains
 
    end
 
-   make_ED_interpolator_between_atoms(a,b)
-   ! Make the .interpolator for the ED between two atoms "a" and "b"
-      self :: INOUT
-      a,b  :: INT, IN
+   make_ED_line_between_atoms(a,b,n_pts,pts,line) :: leaky, PURE
+   ! Make "line", the electron density at "n_pts" evenly spaced points from
+   ! atom "a" to atom "b", and "pts", their distances from "a".
+      self :: IN
+      a,b,n_pts :: INT, IN
+      pts,line :: VEC{REAL}@, OUT
 
    ENSURE(.atom.allocated,"no atoms")
-   ENSURE(.interpolator.allocated,"no interpolator info, specify n_data=")
-   ENSURE(.interpolator.n_data>0,"wrong no. of data, interpolator")
+   ENSURE(n_pts>1,"need at least two points")
 
-      n_pts :: INT
-      pts   :: VEC{REAL}@
-      line  :: VEC{REAL}@
       ra,rb :: VEC{REAL}(3)
-      del   :: VEC{REAL}(3)
-      stp,val :: REAL
+      stp :: REAL
       i :: INT
 
-      ! How many points?
-      n_pts = .interpolator.n_data
-
-      ! Positions
+      ! Positions, and the step along the line
       ra = .atom(a).position
       rb = .atom(b).position
+      stp = norm2(rb-ra)/(n_pts-1)
 
-      ! Step vector
-      del = rb - ra
-      del = del/(n_pts-1)
-      stp = norm2(del)
-
-      ! Points as steps
+      ! Points as distances from a
       pts.create(n_pts)
-      val = ZERO
       do i = 1,n_pts
-         pts(i) = val
-         val = val + stp
+         pts(i) = (i-1)*stp
       end
 
-      ! Make ED line values
+      ! The values
       line = .ED_between_points(ra,rb,n_pts)
-
-      ! Set domain scale factor. May not be required.
-      .interpolator.set_data_points(pts)
-      .interpolator.set_data_values(line)
-
-      ! Clean
-      line.destroy
-      pts.destroy
 
    end
 
@@ -3474,6 +3429,107 @@ contains
          end
 
       end
+
+   end
+
+   make_crystal_cluster_for_atom(cluster,ref,a,radius) :: leaky, PURE
+   ! Make "cluster", the atoms of the crystal within "radius" of molecule
+   ! atom "a", whose position is in the crystal's frame, and "ref(i)", the index
+   ! of a molecule atom of the same kind as cluster atom "i", whose
+   ! spherical density stands for it. See CRYSTAL:create_cluster_atom_list.
+      self :: IN
+      cluster :: VEC{ATOM}@, OUT
+      ref :: VEC{INT}@, OUT
+      a :: INT, IN
+      radius :: REAL, IN
+
+   ENSURE(.atom.allocated,"no atoms")
+   ENSURE(.crystal.allocated,"no crystal")
+      offset :: VEC{REAL}(3)
+      i,b,n_on :: INT
+
+      ! The molecule's atoms are in the crystal's frame, so no offset; one
+      ! cluster atom, and only one, must then sit on atom "a"
+      offset = ZERO
+      .crystal.create_cluster_atom_list(cluster,.atom(a).position,radius,offset)
+      n_on = 0
+      do i = 1,cluster.dim
+         if (norm2(cluster(i).position-.atom(a).position)<1.0d-3) n_on = n_on + 1
+      end
+      STOP_IF(n_on/=1,"the crystal cluster does not have exactly one atom on the molecule atom")
+
+      ! A molecule atom of the same kind for each cluster atom
+      ref.create(cluster.dim)
+      ref = 0
+      do i = 1,cluster.dim
+         do b = 1,.n_atom
+            if (NOT .atom(b).is_same_kind_as(cluster(i))) cycle
+            ref(i) = b
+            exit
+         end
+      end
+      STOP_IF(any(ref==0),"a crystal atom has no molecule atom of its kind")
+
+   end
+
+   make_cluster_stockholder_weight(grid,a,pts,cluster,ref) :: leaky, PURE
+   ! Make the Hirshfeld weight "grid" of molecule atom "a" at the points
+   ! "pts" with every atom of "cluster" in the denominator, each with the
+   ! interpolated Gaussian density of molecule atom "ref(i)" moved to its
+   ! position (make_crystal_cluster_for_atom makes both). With a cluster
+   ! of the crystal around the atom this is the weight of an atom of the
+   ! crystal; the molecule's own weight would give its atoms the
+   ! neighbours' density. Needs the atoms' interpolators.
+      self :: IN
+      grid :: VEC{REAL}, OUT
+      a    :: INT, IN
+      pts  :: MAT{REAL}, IN
+      cluster :: VEC{ATOM}, IN
+      ref  :: VEC{INT}, IN
+
+   ENSURE(.atom.allocated,"no atoms")
+   ENSURE(.atom.has_interpolators_any_kind,"missing atomic interpolators")
+   ENSURE(grid.dim==pts.dim1,"incompatible dim1, grid & pts")
+   ENSURE(ref.dim==cluster.dim,"ref: wrong dim")
+
+      rho_a,rho_b,denom :: VEC{REAL}@
+      shifted :: MAT{REAL}@
+      shift :: VEC{REAL}(3)
+      ex :: REAL
+      i,j,n_pts :: INT
+
+      n_pts = pts.dim1
+      ex    = .stockholder_exponent
+      rho_a.create(n_pts)
+      rho_b.create(n_pts)
+      denom.create(n_pts)
+      shifted.create(n_pts,3)
+
+      ! The numerator, atom "a"
+      .atom(a).make_interpolated_density(rho_a,pts)
+      if (ex/=ONE) rho_a = rho_a**ex
+
+      ! The denominator, every atom of the cluster, atom "a" among them
+      denom = ZERO
+      do i = 1,cluster.dim
+         shift = cluster(i).position - .atom(ref(i)).position
+         do j = 1,3
+            shifted(:,j) = pts(:,j) - shift(j)
+         end
+         .atom(ref(i)).make_interpolated_density(rho_b,shifted)
+         if (ex==ONE) then; denom = denom + rho_b
+         else;              denom = denom + rho_b**ex
+         end
+      end
+
+      ! The weight
+      grid = ZERO
+      where (denom>1.0d-30) grid = rho_a/denom
+
+      shifted.destroy
+      denom.destroy
+      rho_b.destroy
+      rho_a.destroy
 
    end
 
@@ -3642,53 +3698,61 @@ contains
 !  Salvador-RC neighbours & radii
 !  ==============================
 
-   make_Salvador_radii :: leaky
-   ! Put the Salvador & Ramos-Cordoba radii for each atom. For the
-   ! "oc-tfvp" partition model they are found on the promolecule density
-   ! rather than the molecular one; for "oc-tfvh" where the two atoms'
-   ! spherical densities are equal.
-      self :: INOUT
+   uses_TFVC_atoms result (res) :: pure
+   ! Return TRUE if the atoms are whole TFVC atoms, not spherically
+   ! averaged ones: the "oc-tfvc", "-p", "-h" and "-v" partition models.
+      self :: IN
+      res  :: BIN
 
-   ENSURE(.atom.allocated,"no atoms")
-
-      if (.uses_Hirshfeld_Salvador_radii) then
-         .make_Salvador_radii_hirshfeld
-      else if (.uses_promolecule_Salvador_radii) then
-         .make_Salvador_radii_promolecule
-      else
-         .make_Salvador_radii_orig(.Salvador_bonds_for &
-                                   ,.Salvador_radii_for &
-                                   ,.Salvador_chi       )
-      end
-   ! .make_Salvador_radii_orig(.Salvador_radii_for,50,400)
+      res = FALSE
+      if (.crystal.deallocated) return
+      if (.crystal.xray_data.deallocated) return
+      res = .crystal.xray_data.partition_model=="oc-tfvc"   OR &
+            .crystal.xray_data.partition_model=="oc-tfvc-p" OR &
+            .crystal.xray_data.partition_model=="oc-tfvc-h" OR &
+            .crystal.xray_data.partition_model=="oc-tfvc-v"
 
    end
 
    uses_promolecule_Salvador_radii result (res) :: pure
    ! Return TRUE if the Salvador radii are to be found on the promolecule
-   ! density: the "oc-tfvp" and "oc-sph-tfvp" partition models.
+   ! density: the "oc-tfvc-p" and "oc-tfvc-p-l0" partition models.
       self :: IN
       res  :: BIN
 
       res = FALSE
       if (.crystal.deallocated) return
       if (.crystal.xray_data.deallocated) return
-      res = .crystal.xray_data.partition_model=="oc-tfvp" OR &
-            .crystal.xray_data.partition_model=="oc-sph-tfvp"
+      res = .crystal.xray_data.partition_model=="oc-tfvc-p" OR &
+            .crystal.xray_data.partition_model=="oc-tfvc-p-l0"
 
    end
 
    uses_Hirshfeld_Salvador_radii result (res) :: pure
    ! Return TRUE if each Salvador radius is to be put where the two atoms'
-   ! spherical densities are equal: the "oc-tfvh" and "oc-sph-tfvh" models.
+   ! spherical densities are equal: the "oc-tfvc-h" and "oc-tfvc-h-l0" models.
       self :: IN
       res  :: BIN
 
       res = FALSE
       if (.crystal.deallocated) return
       if (.crystal.xray_data.deallocated) return
-      res = .crystal.xray_data.partition_model=="oc-tfvh" OR &
-            .crystal.xray_data.partition_model=="oc-sph-tfvh"
+      res = .crystal.xray_data.partition_model=="oc-tfvc-h" OR &
+            .crystal.xray_data.partition_model=="oc-tfvc-h-l0"
+
+   end
+
+   uses_ESP_Salvador_radii result (res) :: pure
+   ! Return TRUE if each Salvador radius is to be put at the minimum of
+   ! the molecular electrostatic potential on the bond: the "oc-tfvc-v"
+   ! partition model.
+      self :: IN
+      res  :: BIN
+
+      res = FALSE
+      if (.crystal.deallocated) return
+      if (.crystal.xray_data.deallocated) return
+      res = .crystal.xray_data.partition_model=="oc-tfvc-v"
 
    end
 
@@ -3747,29 +3811,117 @@ contains
    ENSURE(.Salvador_bonds_for.allocated,"no Salvador_bonds")
    ENSURE(.Salvador_radii_for.allocated,"no Salvador_radii")
 
+      .make_Salvador_chi(.Salvador_chi,.Salvador_bonds_for,.Salvador_radii_for)
+
+   end
+
+   make_Salvador_chi(chi,bonds_for,radii_for) :: leaky, PURE
+   ! Make the Salvador size adjustments "chi" from the neighbours
+   ! "bonds_for" and the radii "radii_for" of each atom: for atom a and
+   ! its neighbour b at distance R, with radius r, chi(a,b) = r/(R-r).
+   ! Atoms that are not neighbours have chi one.
+      self :: IN
+      chi :: MAT{REAL}@, OUT
+      bonds_for :: VEC{EVEC{INT}}, IN
+      radii_for :: VEC{EVEC{REAL}}, IN
+
       ra,rb :: VEC{REAL}(3)
       fac :: REAL
       a,b,n :: INT
 
-      .Salvador_chi.destroy
-      .Salvador_chi.create(.atom.dim,.atom.dim)
-      .Salvador_chi = ONE
+      chi.create(.atom.dim,.atom.dim)
+      chi = ONE
       do a = 1,.atom.dim
          ra = .atom(a).position
-         do n = 1,.Salvador_bonds_for(a).element.dim
-            b   = .Salvador_bonds_for(a)[n]
+         do n = 1,bonds_for(a).element.dim
+            b   = bonds_for(a)[n]
             rb  = .atom(b).position
-            fac = .Salvador_radii_for(a)[n]/norm2(rb-ra)
-            .Salvador_chi(a,b) = fac/(ONE-fac)
+            fac = radii_for(a)[n]/norm2(rb-ra)
+            chi(a,b) = fac/(ONE-fac)
          end
       end
+
+   end
+
+   make_grid_partition_chi :: leaky
+   ! Give the DFT grid its own Salvador size adjustments, for
+   ! partition_scheme= salvador: neighbours and radii from the promolecule
+   ! density, as make_Salvador_radii_promolecule makes them, but kept
+   ! apart from .Salvador_chi, which the Salvador atom properties set.
+   ! The ANOs must exist: MOLECULE.SCF:make_HA_info makes them first.
+   ! Not PURE, because of add_ANO_densities.
+      self :: INOUT
+
+   ENSURE(.atom.allocated,"no atoms")
+   ENSURE(.becke_grid.allocated,"no becke_grid")
+
+      bonds_for :: VEC{EVEC{INT}}@
+      radii_for :: VEC{EVEC{REAL}}@
+      chi :: MAT{REAL}@
+      DM :: OPMATRIX@
+      s :: REAL
+      a,b,n :: INT
+
+      ! One atom has the whole of space
+      if (.n_atom==1) then
+         chi.create(1,1)
+         chi = ONE
+         .becke_grid.set_partition_chi(chi)
+         chi.destroy
+         return
+      end
+
+      ! The promolecule density matrix
+      DIE_IF(NOT .has_all_ANO_matrices,"partition_scheme= salvador needs the atomic densities: put make_anos_and_interpolators first")
+      .add_ANO_densities(DM)
+      DM.r = HALF*DM.r
+
+      ! Neighbours, radii and size adjustments
+      .atom.make_Salvador_neighbours(bonds_for)
+      .make_Salvador_radii_pro(radii_for,bonds_for,DM.r)
+      .make_Salvador_chi(chi,bonds_for,radii_for)
+
+      ! Put the boundaries between H and its heavier neighbours where
+      ! Becke's partition has them, if asked
+      if (.becke_grid.partition_H_Becke) then
+         do a = 1,.n_atom
+            if (.atom(a).atomic_number/=1) cycle
+            do n = 1,bonds_for(a).element.dim
+               b = bonds_for(a)[n]
+               if (.atom(b).atomic_number==1) cycle
+               chi(a,b) = .becke_grid.Becke_boundary_chi(1,.atom(b).atomic_number)
+               chi(b,a) = ONE/chi(a,b)
+            end
+         end
+      end
+
+      ! Move the boundaries between H and its heavier neighbours, if asked;
+      ! pairs that are not neighbours keep chi = 1
+      s = .becke_grid.partition_H_chi_scale
+      if (s/=ONE) then
+         do a = 1,.n_atom
+            if (.atom(a).atomic_number/=1) cycle
+            do n = 1,bonds_for(a).element.dim
+               b = bonds_for(a)[n]
+               if (.atom(b).atomic_number==1) cycle
+               chi(a,b) = s*chi(a,b)
+               chi(b,a) = chi(b,a)/s
+            end
+         end
+      end
+      .becke_grid.set_partition_chi(chi)
+
+      chi.destroy
+      radii_for.destroy
+      bonds_for.destroy
+      DM.destroy
 
    end
 
    make_Salvador_radii_orig(bonds_for,radii_for,chi,n_div,n_sub) :: leaky, PURE
    ! Make the Mayer-Salvador atom radii corresponding to the
    ! bonded neighbours (which are also calculated) for the Topological
-   ! Fuzzy Voronoi Atoms.
+   ! fuzzy Voronoi cell (TFVC) atoms.
       self      :: IN
       bonds_for :: VEC{EVEC{INT}}@, OUT
       radii_for :: VEC{EVEC{REAL}}@, OUT
@@ -3786,9 +3938,11 @@ contains
       a,b,n   :: INT
       ra,rb   :: VEC{REAL}(3)
       fac     :: REAL
+      src_a,src_n :: VEC{EVEC{INT}}@
 
-      ! Neighbours first
+      ! Neighbours first, and which walls must be searched for
       .atom.make_Salvador_neighbours(bonds_for)
+      .make_Salvador_pair_sources(bonds_for,src_a,src_n)
 
       ! Create radii table
       n_atoms = .atom.dim
@@ -3796,18 +3950,179 @@ contains
       chi.create(n_atoms,n_atoms)
       chi = ONE
 
-      ! Atom a
+      ! The wall fractions: search, then copy the rest
       do a = 1,n_atoms
          n_bonds = bonds_for(a).element.dim
          radii_for(a).element.create(n_bonds)
-         ra = .atom(a).position
-         ! Neighbours b
          do n = 1,n_bonds
+            if (src_a(a)[n]/=0) cycle
+            b = bonds_for(a)[n]
+            radii_for(a)[n] = .Mayer_Salvador_radius_for(a,b,n_div,n_sub)
+         end
+      end
+      .copy_Salvador_fractions(radii_for,bonds_for,src_a,src_n)
+
+      ! Fractions to radii and size ratios
+      do a = 1,n_atoms
+         ra = .atom(a).position
+         do n = 1,bonds_for(a).element.dim
             b   = bonds_for(a)[n]
-            rb  = .atom(b).position 
-            fac = .Mayer_Salvador_radius_for(a,b,n_div,n_sub)
+            rb  = .atom(b).position
+            fac = radii_for(a)[n]
             radii_for(a)[n] = fac*norm2(rb-ra)
             chi(a,b)        = fac/(ONE-fac)
+         end
+      end
+
+      src_n.destroy
+      src_a.destroy
+
+   end
+
+   make_Salvador_pair_sources(bonds_for,src_a,src_n) :: leaky, PURE
+   ! For atom "a" and its "n"-th bonded neighbour "b", say where the wall
+   ! fraction from "a" towards "b" comes from. If "src_a(a)[n]" is zero
+   ! the wall is searched for. Otherwise it is copied from the pair
+   ! (|src_a(a)[n]|, src_n(a)[n]), as one minus that fraction if
+   ! "src_a(a)[n]" is negative. Each bond is searched once, from its
+   ! lower-numbered atom; the reversed bond is one minus it. In a cluster
+   ! made by "create_cluster" the central molecule comes first; a bond
+   ! between two outer atoms is copied from a searched bond between the
+   ! same two asymmetric-unit atoms, of the same length, preferring one
+   ! inside the central molecule. If there is none it is searched.
+      self      :: IN
+      bonds_for :: VEC{EVEC{INT}}, IN
+      src_a     :: VEC{EVEC{INT}}@, OUT
+      src_n     :: VEC{EVEC{INT}}@, OUT
+
+   ENSURE(.atom.allocated,"no atoms")
+
+      is_central   :: VEC{BIN}@
+      asym         :: VEC{INT}@
+      n_atoms      :: INT
+      n_central    :: INT
+      a,b,n,m,c,d,k :: INT
+      want         :: INT
+      dab,dcd      :: REAL
+      use_symmetry :: BIN
+      found        :: BIN
+
+      ! The central molecule of a cluster, and the asymmetric-unit atoms
+      n_atoms = .atom.dim
+      n_central = n_atoms
+      if (.saved.allocated) then
+      if (.saved.atom.allocated) then
+         if (.saved.atom.dim<n_atoms) n_central = .saved.atom.dim
+      end
+      end
+      is_central.create(n_atoms)
+      is_central = FALSE
+      is_central(1:n_central) = TRUE
+      asym.create(n_atoms)
+      asym = 0
+      use_symmetry = FALSE
+      if (n_central<n_atoms AND .crystal.allocated) then
+      if (.crystal.asym_atom_for_frag_atom.allocated) then
+      if (.crystal.asym_atom_for_frag_atom.dim==n_atoms) then
+         use_symmetry = TRUE
+         asym = .crystal.asym_atom_for_frag_atom
+      end
+      end
+      end
+
+      ! Every wall searched to begin with
+      src_a.create(n_atoms)
+      src_n.create(n_atoms)
+      do a = 1,n_atoms
+         src_a(a).element.create(bonds_for(a).element.dim)
+         src_n(a).element.create(bonds_for(a).element.dim)
+         src_a(a).element = 0
+         src_n(a).element = 0
+      end
+
+      ! Bonds from the higher-numbered atom: one minus the reverse
+      do a = 1,n_atoms
+         do n = 1,bonds_for(a).element.dim
+            b = bonds_for(a)[n]
+            if (b>a) cycle
+            do m = 1,bonds_for(b).element.dim
+               if (bonds_for(b)[m]/=a) cycle
+               src_a(a)[n] = -b
+               src_n(a)[n] = m
+               exit
+            end
+         end
+      end
+
+      ! Bonds between two outer atoms: copy an equivalent searched bond,
+      ! with both atoms in the central molecule if possible
+      if (use_symmetry) then
+         do a = 1,n_atoms
+            do n = 1,bonds_for(a).element.dim
+               b = bonds_for(a)[n]
+               if (b<a) cycle
+               if (is_central(a) OR is_central(b)) cycle
+               if (asym(a)==asym(b)) cycle
+               dab = norm2(.atom(b).position-.atom(a).position)
+               found = FALSE
+               do want = 2,1,-1
+                  do c = 1,n_central
+                     do k = 1,bonds_for(c).element.dim
+                        d = bonds_for(c)[k]
+                        if (d<c) cycle
+                        if (want==2 AND NOT is_central(d)) cycle
+                        dcd = norm2(.atom(d).position-.atom(c).position)
+                        if (abs(dcd-dab)>TOL(4)) cycle
+                        if (asym(c)==asym(a) AND asym(d)==asym(b)) then
+                           src_a(a)[n] = c
+                           src_n(a)[n] = k
+                           found = TRUE
+                        else if (asym(c)==asym(b) AND asym(d)==asym(a)) then
+                           src_a(a)[n] = -c
+                           src_n(a)[n] = k
+                           found = TRUE
+                        end
+                        if (found) exit
+                     end
+                     if (found) exit
+                  end
+                  if (found) exit
+               end
+            end
+         end
+      end
+
+      asym.destroy
+      is_central.destroy
+
+   end
+
+   copy_Salvador_fractions(frac_for,bonds_for,src_a,src_n) :: PURE
+   ! Fill in the wall fractions "frac_for" which were not searched for,
+   ! from the sources made by "make_Salvador_pair_sources". Bonds from
+   ! the lower-numbered atom are done first, since the reversed bonds
+   ! copy them.
+      self      :: IN
+      frac_for  :: VEC{EVEC{REAL}}, INOUT
+      bonds_for :: VEC{EVEC{INT}}, IN
+      src_a     :: VEC{EVEC{INT}}, IN
+      src_n     :: VEC{EVEC{INT}}, IN
+
+      a,b,n,c,k,pass :: INT
+
+      do pass = 1,2
+         do a = 1,frac_for.dim
+            do n = 1,bonds_for(a).element.dim
+               b = bonds_for(a)[n]
+               if (pass==1 AND b<a) cycle
+               if (pass==2 AND b>a) cycle
+               c = src_a(a)[n]
+               if (c==0) cycle
+               k = src_n(a)[n]
+               if (c>0) then; frac_for(a)[n] = frac_for(c)[k]
+               else;          frac_for(a)[n] = ONE - frac_for(-c)[k]
+               end
+            end
          end
       end
 
@@ -3815,7 +4130,7 @@ contains
 
    Mayer_Salvador_radius_for(a,b,n_div,n_sub) result (res) :: PURE
    ! Return the Mayer-Salvador radius R(a.b) for atoms "a" and "b" in
-   ! the direction a->b, used to make Topological Fuzzy Voronoi atoms.
+   ! the direction a->b, used to make topological fuzzy Voronoi cell atoms.
    ! The code is accurate to 1/200-th of the bond length R(a-b).
    ! The code also ensures that R(a.b) + R(b.a) = R(a-b).
    ! Options:
@@ -4003,7 +4318,7 @@ contains
 
    Mayer_Salvador_radius_for(a,b,n_div,n_sub,DM) result (res) :: PURE
    ! Return the Mayer-Salvador radius R(a.b) for atoms "a" and "b" in
-   ! the direction a->b, used to make Topological Fuzzy Voronoi atoms.
+   ! the direction a->b, used to make topological fuzzy Voronoi cell atoms.
    ! "DM" is the density matrix used to calculated the electron
    ! density. The code is accurate to 1/2000-th of the separation
    ! R(a-b). The code ensures that R(a.b) + R(b.a) = R(a-b). 
@@ -4255,7 +4570,7 @@ contains
    make_Salvador_radii_pro(radii_for,bonds_for,DM,n_div,n_sub) :: leaky, PURE
    ! Make the Mayer-Salvador atom radii corresponding to the
    ! bonded neighbours (previously calculated!) for the Topological
-   ! Fuzzy Voronoi Atoms, for the electron density obtained from
+   ! fuzzy Voronoi cell (TFVC) atoms, for the electron density obtained from
    ! density matrix "DM".
       self      :: IN
       radii_for :: VEC{EVEC{REAL}}@, OUT
@@ -4265,8 +4580,6 @@ contains
       n_sub     :: INT, optional, IN
 
    ENSURE(.atom.allocated,"no atoms")
-   ENSURE(.density_mx.allocated,"no density_mx")
-   ENSURE(.density_mx.r.allocated,"no restricted density_mx")
 
       n_atoms :: INT
       n_bonds :: INT
@@ -4361,34 +4674,67 @@ contains
 
    end
 
-   put_Salvador_radii
-   ! Put the Salvador & Ramos-Cordoba radii for each atom.
-   ! The neighbours and radii should have veen made already.
-   ! Promolecule and equal-density radii are made here, only for comparison.
+   put_ESP_Salvador_radii(radii_esp)
+   ! Put a table of the Salvador radii R(A.B), the distance from atom A to
+   ! the wall it shares with its neighbour B: in .Salvador_radii_for, and
+   ! in "radii_esp" where the wall is at the minimum of the molecular
+   ! electrostatic potential (the oc-tfvc-v model). Every ordered pair of
+   ! neighbours is listed, so both sides of each wall appear.
+      self      :: IN
+      radii_esp :: VEC{EVEC{REAL}}, IN
+
+   ENSURE(.Salvador_bonds_for.allocated,"no Salvador_bonds")
+   ENSURE(.Salvador_radii_for.allocated,"no Salvador_radii")
+
+      R     :: REAL
+      a,b,n :: INT
+
+      ! Table header
+      stdout.flush
+      stdout.text("Salvador radii at the density and the potential minima")
+      stdout.flush
+      stdout.dash(int_fields=2,real_fields=3)
+      stdout.put("A",int_width=TRUE)
+      stdout.put("B",int_width=TRUE)
+      stdout.put("R(A-B)/A")
+      stdout.put("R(A.B),rho/A")
+      stdout.put("R(A.B),V/A")
+      stdout.flush
+      stdout.dash(int_fields=2,real_fields=3)
+
+      ! One row for each ordered pair of neighbours
+      do a = 1,.n_atom
+         do n = 1,.Salvador_bonds_for(a).element.dim
+            b = .Salvador_bonds_for(a)[n]
+            R = .atom.distance_between(a,b)
+            stdout.put(.atom(a).label,int_width=TRUE)
+            stdout.put(.atom(b).label,int_width=TRUE)
+            stdout.put(R*ANGSTROM_PER_BOHR)
+            stdout.put(.Salvador_radii_for(a)[n]*ANGSTROM_PER_BOHR)
+            stdout.put(radii_esp(a)[n]*ANGSTROM_PER_BOHR)
+            stdout.flush
+         end
+      end
+
+      stdout.dash(int_fields=2,real_fields=3)
+
+   end
+
+   make_TFVC_wall_chi(chi,chi0,a,b,t) :: leaky, PURE
+   ! Make "chi", the Salvador size adjustments "chi0" with the wall
+   ! between atoms "a" and "b" moved to the fraction "t" of the bond
+   ! from "a": chi(a,b) = t/(1-t) and chi(b,a) = (1-t)/t.
       self :: IN
+      chi  :: MAT{REAL}@, OUT
+      chi0 :: MAT{REAL}, IN
+      a,b  :: INT, IN
+      t    :: REAL, IN
 
-   ENSURE(.atom.allocated,"no atoms")
-   ENSURE(.Salvador_bonds_for.allocated,"no Salvador_bonds: make them!")
-   ENSURE(.Salvador_radii_for.allocated,"no Salvador_radii: make them!")
+   ENSURE(t>ZERO AND t<ONE,"t must lie between 0 and 1")
 
-      DM :: OPMATRIX@
-      radii_pro,radii_hir :: VEC{EVEC{REAL}}@
-
-      ! Make promolecule density
-      .add_ANO_densities(DM)
-      DM.convert_to("r",factor=HALF)
-
-      ! Make promolecule radii, and the equal-density radii
-      .make_Salvador_radii_pro(radii_pro,.Salvador_bonds_for,DM.r)
-      .make_Salvador_radii_hir(radii_hir,.Salvador_bonds_for)
-
-      ! Put table
-      .atom.put_Salvador_radii_table(.Salvador_bonds_for,.Salvador_radii_for,radii_pro,radii_hir)
-
-      ! Clean
-      radii_hir.destroy
-      radii_pro.destroy
-      DM.destroy
+      chi = chi0
+      chi(a,b) = t/(ONE-t)
+      chi(b,a) = (ONE-t)/t
 
    end
 
@@ -4439,53 +4785,33 @@ contains
 
    end
 
-   make_SA_cell_fn_interp_between_atoms(a,b)
-   ! Make the .interpolator for the ED between two atoms "a" and "b"
-      self :: INOUT
-      a,b  :: INT, IN
+   make_SA_cell_fn_line_between_atoms(a,b,n_pts,pts,line) :: leaky, PURE
+   ! Make "line", the Salvador cell function at "n_pts" evenly spaced points from
+   ! atom "a" to atom "b", and "pts", their distances from "a".
+      self :: IN
+      a,b,n_pts :: INT, IN
+      pts,line :: VEC{REAL}@, OUT
 
    ENSURE(.atom.allocated,"no atoms")
-   ENSURE(.interpolator.allocated,"no interpolator info, specify n_data=")
-   ENSURE(.interpolator.n_data>0,"wrong no. of data, interpolator")
+   ENSURE(n_pts>1,"need at least two points")
 
-      n_pts :: INT
-      pts   :: VEC{REAL}@
-      line  :: VEC{REAL}@
       ra,rb :: VEC{REAL}(3)
-      del   :: VEC{REAL}(3)
-      stp,val :: REAL
+      stp :: REAL
       i :: INT
 
-      ! How many points?
-      n_pts = .interpolator.n_data
-
-      ! Positions
+      ! Positions, and the step along the line
       ra = .atom(a).position
       rb = .atom(b).position
+      stp = norm2(rb-ra)/(n_pts-1)
 
-      ! Step vector
-      del = rb - ra
-      del = del/(n_pts-1)
-      stp = norm2(del)
-
-      ! Points as steps
+      ! Points as distances from a
       pts.create(n_pts)
-      val = ZERO
       do i = 1,n_pts
-         pts(i) = val
-         val = val + stp
+         pts(i) = (i-1)*stp
       end
 
-      ! Make ED line values
+      ! The values
       line = .SA_cell_fn_between_atoms(a,b,n_pts)
-
-      ! Set domain scale factor. May not be required.
-      .interpolator.set_data_points(pts)
-      .interpolator.set_data_values(line)
-
-      ! Clean
-      line.destroy
-      pts.destroy
 
    end
 
@@ -4542,56 +4868,35 @@ contains
 
    end
 
-   make_SA_ED_interp_between_atoms(a,b)
-   ! Make the .interpolator for the ED between two atoms "a" and "b"
-      self :: INOUT
-      a,b  :: INT, IN
+   make_SA_ED_line_between_atoms(a,b,n_pts,pts,line) :: leaky, PURE
+   ! Make "line", the Salvador atom density at "n_pts" evenly spaced points from
+   ! atom "a" to atom "b", and "pts", their distances from "a".
+      self :: IN
+      a,b,n_pts :: INT, IN
+      pts,line :: VEC{REAL}@, OUT
 
    ENSURE(.atom.allocated,"no atoms")
-   ENSURE(.interpolator.allocated,"no interpolator info, specify n_data=")
-   ENSURE(.interpolator.n_data>0,"wrong no. of data, interpolator")
+   ENSURE(n_pts>1,"need at least two points")
 
-      n_pts :: INT
-      pts   :: VEC{REAL}@
-      line  :: VEC{REAL}@
       ra,rb :: VEC{REAL}(3)
-      del   :: VEC{REAL}(3)
-      stp,val :: REAL
+      stp :: REAL
       i :: INT
 
-      ! How many points?
-      n_pts = .interpolator.n_data
-
-      ! Positions
+      ! Positions, and the step along the line
       ra = .atom(a).position
       rb = .atom(b).position
+      stp = norm2(rb-ra)/(n_pts-1)
 
-      ! Step vector
-      del = rb - ra
-      del = del/(n_pts-1)
-      stp = norm2(del)
-
-      ! Points as steps
+      ! Points as distances from a
       pts.create(n_pts)
-      val = ZERO
       do i = 1,n_pts
-         pts(i) = val
-         val = val + stp
+         pts(i) = (i-1)*stp
       end
 
-      ! Make ED line values
+      ! The values
       line = .SA_ED_between_atoms(a,b,n_pts)
 
-      ! Set domain scale factor. May not be required.
-      .interpolator.set_data_points(pts)
-      .interpolator.set_data_values(line)
-
-      ! Clean
-      line.destroy
-      pts.destroy
-
    end
-
 
    make_sph_avgd_SA_ED_v0(avg,pts,c) :: PURE
    ! Make "avg", the spherically averaged Salvador atom electron
@@ -4696,27 +5001,35 @@ contains
 
    end
 
-   make_sph_avgd_SA_ED_v1(avg,pts,c) :: PURE
+   make_sph_avgd_SA_ED_v1(avg,pts,c,avg_lm,l_max) :: PURE
    ! Make "avg", the spherically averaged Salvador atom electron
    ! densities for atom "c" at the radii "pts" of its Becke radial
    ! shells, averaging over each shell's Lebedev grid. The Becke
    ! partition weights are not used: the average is over the whole
    ! sphere, and the Salvador weight takes it to zero at other nuclei.
+   ! If "avg_lm" and "l_max" are present, avg_lm(i,:) is set to the
+   ! real spherical harmonic components of the density on shell i,
+   ! rho_lm(r) = 4 pi sum_j w_j W_j rho_j Y_lm(r^_j) for l up to l_max,
+   ! in the column order of FOURIER_SUMS:make_solid_harmonics.
       self :: IN
       avg  :: VEC{REAL}, OUT
       pts  :: VEC{REAL}, IN
       c    :: INT, IN
+      avg_lm :: MAT{REAL}, OUT, optional
+      l_max  :: INT, IN, optional
 
    ENSURE(avg.dim==pts.dim,"incompatible size, avg & pts")
    ENSURE(.becke_grid.allocated,"no becke_grid")
    ENSURE(.becke_grid.finalized,"becke_grid not finalized")
+   ENSURE(present(avg_lm) EQV present(l_max),"avg_lm and l_max go together")
 
       rc      :: VEC{REAL}(3)
       Wc,N0   :: VEC{REAL}@
-      shell   :: MAT{REAL}@
+      shell,Y :: MAT{REAL}@
       lebedev :: LEBEDEV@
       i,j     :: INT
 
+      ! Centre of the average: the nucleus
       rc = .atom(c).position
 
       do i = 1,pts.dim
@@ -4736,6 +5049,14 @@ contains
 
          ! Average: the Lebedev weights sum to one
          avg(i) = sum(lebedev.wts*Wc*N0)
+
+         ! The harmonic components: the Lebedev points are unit vectors
+         if (present(avg_lm)) then
+            Y.create(shell.dim1,(l_max+1)*(l_max+1))
+            FOURIER_SUMS:make_solid_harmonics(Y,lebedev.pts,l_max)
+            avg_lm(i,:) = FOUR*PI*matmul(lebedev.wts*Wc*N0,Y)
+            Y.destroy
+         end
 
          N0.destroy
          Wc.destroy
@@ -4767,6 +5088,7 @@ contains
       lebedev :: LEBEDEV@
       i,j     :: INT
 
+      ! Centre of the average: the nucleus
       rc = .atom(c).position
 
       do i = 1,pts.dim
@@ -4796,33 +5118,28 @@ contains
 
    end
 
-   make_sph_SA_interp_from_atom(a,b,r_max) :: PURE
-   ! Make the Salvador atom ED interpolator from atom "a". 
-   ! The furthest neighbour atom index "b" is also returned.
-   ! The no. of points "n_pts" must be given in an .interpolator.
-   ! The distance away to plot is "r_max", if specified.
-      self  :: INOUT
+   make_sph_SA_line_from_atom(a,b,n_pts,pts,line,r_max) :: leaky, PURE
+   ! Make "line", the spherically averaged Salvador atom density of atom
+   ! "a" at "n_pts" evenly spaced distances "pts" from it, out to its
+   ! furthest Salvador neighbour "b", which is returned, or to "r_max"
+   ! if given.
+      self  :: IN
       a     :: INT, IN
       b     :: INT, OUT
+      n_pts :: INT, IN
+      pts,line :: VEC{REAL}@, OUT
       r_max :: REAL, optional, IN
 
    ENSURE(.atom.allocated,"no atoms")
    ENSURE(.atom.dim>1,"must have more than one atom.")
    ENSURE(.Salvador_bonds_for.allocated,"no Salvador_bonds: make them!")
-   ENSURE(.interpolator.allocated,"no interpolator info, specify n_data=")
-   ENSURE(.interpolator.n_data>0,"wrong no. of data, interpolator")
+   ENSURE(n_pts>1,"need at least two points")
 
-      line  :: VEC{REAL}@
-      pts   :: VEC{REAL}@
       neigh :: VEC{INT}@
       del,p :: REAL
       rmax  :: REAL
       dist  :: REAL
       i,x   :: INT
-      n_pts :: INT
-
-      ! How many points?
-      n_pts = .interpolator.n_data
 
       ! Find furthest neighbour
       b = 0
@@ -4861,13 +5178,7 @@ contains
       ! Make the density
       .make_sph_avgd_SA_ED_v0(line,pts,a)
 
-      ! Set domain scale factor. May not be required.
-      .interpolator.set_data_points(pts)
-      .interpolator.set_data_values(line)
-
-      ! Clean
-      line.destroy
-      pts.destroy
+      neigh.destroy
 
    end
 
@@ -5044,17 +5355,21 @@ contains
 
    end
 
-   make_sph_avgd_SA_ED_grid(N0,pts,c) :: PURE
+   make_sph_avgd_SA_ED_grid(N0,pts,c,N_lm,l_max) :: PURE
    ! Return "N0", the spherically averaged Salvador atom electron
    ! density (ED) grid for atom "c" *weighted* by the Becke radial
    ! grid wts; and return the radial grid points as well on which N0
-   ! is evaluated. 
+   ! is evaluated. If "N_lm" and "l_max" are present, N_lm is set to
+   ! the harmonic components of the density on each shell up to l_max
+   ! (see make_sph_avgd_SA_ED_v1), weighted the same way.
    ! NOTE: the radial grid points are from the origin.
-   ! NOTE: sum(N0) is the electron population for atom "c". 
+   ! NOTE: sum(N0) is the electron population for atom "c".
       self :: IN
       N0   :: VEC{REAL}@, OUT
       pts  :: VEC{REAL}@, OUT
       c    :: INT, IN
+      N_lm :: MAT{REAL}@, OUT, optional
+      l_max :: INT, IN, optional
 
    ENSURE(.basis_info_made, "no basis info")
    ENSURE(.atom.allocated,  "no atom list")
@@ -5077,9 +5392,17 @@ contains
          .becke_grid.radial_shell_for_atom(c,i,pts(i),wts(i))
       end
 
-      ! Averaged densities
+      ! Averaged densities, and the harmonic components if asked for
       N0.create(n)
-      .make_sph_avgd_SA_ED_v1(N0,pts,c)
+      if (present(N_lm)) then
+         N_lm.create(n,(l_max+1)*(l_max+1))
+         .make_sph_avgd_SA_ED_v1(N0,pts,c,N_lm,l_max)
+         do i = 1,n
+            N_lm(i,:) = N_lm(i,:)*wts(i)
+         end
+      else
+         .make_sph_avgd_SA_ED_v1(N0,pts,c)
+      end
 
       ! N0 x radial weights
       N0 = N0*wts
@@ -5319,30 +5642,6 @@ contains
 
       ! Make Becke moments
       .make_r_SS_moments(output=output) ! NOT PURE
-
-   end
-
-   make_SA_info(output) :: leaky
-   ! Make the TFVA atomic charges & moments.
-   ! Set up Becke grid before (if not there) ready for integration.
-   ! The latter need Salvador neighbors & radii which are also made.
-      self   :: INOUT
-      output :: BIN, optional, IN
-
-   ENSURE(.atom.allocated,"no atoms")
-   ENSURE(.basis_info_made,"no basis info")
-
-      ! Set up integration grid
-      .set_up_becke_grid 
-
-      ! Make Salvador radii
-      .make_Salvador_radii
-      .becke_grid.set_Salvador_bonds(.Salvador_bonds_for)
-      .becke_grid.set_Salvador_radii(.Salvador_radii_for)
-      .becke_grid.set_Salvador_chi(.Salvador_chi)
-
-      ! Make Salvador moments
-      .make_r_SA_moments(output=output) ! NOT PURE
 
    end
 
@@ -5616,12 +5915,16 @@ contains
       case("oc-exphar     "); .make_Hirshfeld_atom_FFs(ff)
       case("oc-sph-exphar "); .make_sph_HA_atom_FFs(ff)
       case("oc-ri         "); .make_Hirshfeld_atom_FFs(ff)
-      case("oc-salvador   "); .make_Salvador_atom_FFs(ff)
-      case("oc-tfvp       "); .make_Salvador_atom_FFs(ff)
-      case("oc-tfvh       "); .make_Salvador_atom_FFs(ff)
-      case("oc-sph-tfvp   "); .make_sph_TFVA_atom_FFs(ff)
-      case("oc-sph-tfvh   "); .make_sph_TFVA_atom_FFs(ff)
-      case("oc-sph-tfva   "); .make_sph_TFVA_atom_FFs(ff)
+      case("oc-tfvc       "); .make_Salvador_atom_FFs(ff)
+      case("oc-tfvc-p     "); .make_Salvador_atom_FFs(ff)
+      case("oc-tfvc-h     "); .make_Salvador_atom_FFs(ff)
+      case("oc-tfvc-v     "); .make_Salvador_atom_FFs(ff)
+      case("oc-tfvc-p-l0  "); .make_sph_TFVC_atom_FFs(ff)
+      case("oc-tfvc-h-l0  "); .make_sph_TFVC_atom_FFs(ff)
+      case("oc-tfvc-l0    "); .make_sph_TFVC_atom_FFs(ff)
+      case("oc-tfvc-l1    "); .make_sph_TFVC_atom_FFs(ff)
+      case("oc-tfvc-l2    "); .make_sph_TFVC_atom_FFs(ff)
+      case("oc-tfvc-l3    "); .make_sph_TFVC_atom_FFs(ff)
       end
 
    end
@@ -5771,7 +6074,7 @@ contains
    end
 
    make_Salvador_atom_FFs(ff) :: leaky, NON_MPI_PURE
-   ! Make "ff", the static Salvador (TFVA) atom form factors for the
+   ! Make "ff", the static Salvador (TFVC) atom form factors for the
    ! symmetry related K points with *no* thermal smearing, for every
    ! unique fragment atom.
    ! NOTE: "ff" is the FT rho_a(r), eqn (3) in Jayatilaka 2008,
@@ -5856,10 +6159,12 @@ contains
 
    end
 
-   make_sph_TFVA_atom_FFs(ff) :: leaky, NON_MPI_PURE
-   ! Make "ff", the static Hirshfeld atom form factors for the
-   ! symmetry related K points with *no* thermal smearing, for every
-   ! unique fragment atom.
+   make_sph_TFVC_atom_FFs(ff) :: leaky, NON_MPI_PURE
+   ! Make "ff", the static spherically averaged Salvador atom form
+   ! factors for the symmetry related K points with *no* thermal
+   ! smearing, for every unique fragment atom. For the oc-tfvc-l<n>
+   ! models the harmonic components of each atom's density up to
+   ! l = n are added to the spherical one.
    ! NOTE: "ff" is the FT rho_a(r), eqn (3) in Jayatilaka 2008,
    ! Acta Cryst A 64 p. 383-393. It is also f_a(q) in eqn (11) except
    ! without the thermal smearing factor.
@@ -5870,20 +6175,24 @@ contains
    ENSURE(.atom.allocated,"no atom list")
    ENSURE(.density_mx.allocated, "no density matrix")
    ENSURE(.crystal.allocated, "no crystal")
-   ENSURE(.crystal.xray_data.allocated, "no reflection data")
    ENSURE(.crystal.xray_data.allocated, "no x-ray reflection data")
-   ENSURE(.crystal.fragment_info_made, "no crystal fragment info")
    ENSURE(.crystal.fragment_info_made, "no crystal fragment info")
 
       rc          :: VEC{REAL}(3)
       rho, pt     :: VEC{REAL}@
+      rho_lm      :: MAT{REAL}@
+      sf_lm       :: VEC{CPX}@
       k_pts       :: MAT{REAL}@
       cutoff      :: REAL
       ss,sc,s2    :: REAL
       kk, sf      :: VEC{REAL}@
       kc          :: REAL
+      l_max       :: INT
       n_atom, u,c :: INT
       n_k,  k     :: INT
+
+      ! Highest harmonic of each atom to add, 0 for the spherical atom
+      l_max = .crystal.xray_data.TFVC_l_max
 
       ! Asymmetric unit atoms
       n_atom = .crystal.asymmetric_unit_atom.dim
@@ -5917,6 +6226,8 @@ contains
       parallel do u = 1,.crystal.n_unique_frag_atoms
 
          c  = .crystal.unique_frag_atom(u)
+
+         ! Centre of the average: the nucleus
          rc = .atom(c).position
 
          ! Site-symmetry factor for this atom
@@ -5927,17 +6238,26 @@ contains
 
          ! Get the Becke grid for atom "c" (leaky)
          ! Note: "pt" is around the origin, not "rc"
-         .make_sph_avgd_SA_ED_grid(rho,pt,c)
+         if (l_max>0) then; .make_sph_avgd_SA_ED_grid(rho,pt,c,rho_lm,l_max)
+         else;              .make_sph_avgd_SA_ED_grid(rho,pt,c)
+         end
 
-         ! The (unique) atomic form factors, times the position phase
+         ! The spherical form factor, and the l = 1 to l_max transforms
          sf.create(n_k)
          FOURIER_SUMS:sinc_kr_sums(sf,kk,pt,rho)
+         sf_lm.create(n_k)
+         sf_lm = ZERO
+         if (l_max>0) FOURIER_SUMS:multipole_kr_sums(sf_lm,k_pts,pt,rho_lm,1,l_max)
+
+         ! The (unique) atomic form factors, times the position phase
          do k = 1,n_k
             kc = dot_product(k_pts(k,:),rc)
-            ff(k,u) = sf(k) * exp(IMAGIFY(kc)) * s2 * .atom(c).site_occupancy
+            ff(k,u) = (sf(k) + sf_lm(k)) * exp(IMAGIFY(kc)) * s2 * .atom(c).site_occupancy
          end
 
          ! Clean up
+         if (l_max>0) rho_lm.destroy
+         sf_lm.destroy
          sf.destroy
          rho.destroy
          pt.destroy
@@ -5960,7 +6280,7 @@ contains
    ! "s" = sin(theta)/lambda in 1/Angstrom: FF_fit_n_points evenly
    ! spaced from 0 to FF_fit_s_max. The atom is the one of the sph-
    ! partition model in force: the spherically averaged Salvador atom
-   ! (oc-sph-tfva, oc-sph-tfvp, oc-sph-tfvh) or the spherically
+   ! (oc-tfvc-l0, oc-tfvc-p-l0, oc-tfvc-h-l0) or the spherically
    ! averaged (exponential) Hirshfeld atom (oc-sph-exphar). "f" and "s"
    ! are created here.
       self :: INOUT
@@ -5989,7 +6309,8 @@ contains
       ! The averaged density on the radial grid, times its weights
       .make_r_density_mx
       select case (.crystal.xray_data.partition_model)
-      case("oc-sph-tfva   ","oc-sph-tfvp   ","oc-sph-tfvh   ")
+      case("oc-tfvc-l0    ","oc-tfvc-p-l0  ","oc-tfvc-h-l0  ", &
+           "oc-tfvc-l1    ","oc-tfvc-l2    ","oc-tfvc-l3    ")
          .make_sph_avgd_SA_ED_grid(rho,pt,c)
       case("oc-sph-exphar ")
          .make_sph_avgd_HA_ED_grid(rho,pt,c)
@@ -6068,6 +6389,8 @@ contains
       parallel do u = 1,.crystal.n_unique_frag_atoms
 
          c  = .crystal.unique_frag_atom(u)
+
+         ! Centre of the average: the nucleus
          rc = .atom(c).position
 
          ! Site-symmetry factor for this atom
@@ -6570,6 +6893,8 @@ contains
    ! atom. If "n_last" is present only do unique atoms up to this
    ! atom, which is useful to eliminate capping atoms in a fragment.
    ! If "spin_densityy" is present the spinb density SFs are made.
+   ! For the TFVC partition models the atoms are the TFVC atoms, and
+   ! their cell walls must have been made, by MOLECULE.GRID:make_SA_walls.
    ! NOTE: The integrals "sf_u" written  are the FT rho_a(r), eqn (3)
    ! in Jayatilaka 2008, Acta Cryst A 64 p. 383-393. It is also f_a(q)
    ! in eqn (11) except without the thermal smearing factor.
@@ -6592,7 +6917,7 @@ contains
       u,c,n_k,n_pt :: INT
       cutoff,sc,s2 :: REAL
       sf_u   :: VEC{CPX}@
-      spin   :: BIN
+      spin,tfvc :: BIN
       arch   :: ARCHIVE@
 
       n_unique = .crystal.n_unique_frag_atoms
@@ -6625,6 +6950,18 @@ contains
       ! Basis function cutoff
       cutoff = .becke_grid.basis_fn_cutoff
 
+      ! Hirshfeld or TFVC atoms?
+      select case (.crystal.xray_data.partition_model)
+      case("oc-tfvc-p-l0  "); DIE("no spherical TFVC atoms in a fragment HAR yet")
+      case("oc-tfvc-h-l0  "); DIE("no spherical TFVC atoms in a fragment HAR yet")
+      case("oc-tfvc-l0    "); DIE("no spherical TFVC atoms in a fragment HAR yet")
+      case("oc-tfvc-l1    "); DIE("no spherical TFVC atoms in a fragment HAR yet")
+      case("oc-tfvc-l2    "); DIE("no spherical TFVC atoms in a fragment HAR yet")
+      case("oc-tfvc-l3    "); DIE("no spherical TFVC atoms in a fragment HAR yet")
+      end
+      tfvc = .uses_TFVC_atoms
+      DIE_IF(tfvc AND spin,"no TFVC atoms for the spin density yet")
+
       ! Loop over integration atoms "c"
       parallel do u = 1,n_unique
 
@@ -6644,22 +6981,32 @@ contains
          s2 = .crystal.fragment_atom(c).site_occupancy/sc
       ! s2 = s2*s2
 
-         ! Get the Becke grid for atom "c" (leaky)
-         .becke_grid.make_atom_grid(pt,wt,c)
+         if (tfvc) then
 
-         ! Apply stockholder weights "Wc" for atom "c" to "wt"
-         .apply_stockholder_atom_weight(wt,c,pt)
+            ! The weighted density of TFVC atom "c" on its grid (leaky)
+            .make_Salvador_atom_ED_grid(rho,pt,c,.density_mx.r)
+            wt.create(pt.dim1)
 
-         ! Prune the grid with new "wt"
-         .becke_grid.prune_grid(pt,wt)
+         else
 
-         ! Density for atom "c"
-         n_pt = pt.dim1   ! <-- New n_pt !!!
-         rho.create(n_pt)
-         .make_ED_grid_r_v2(rho,pt,.density_mx.r,cutoff)
+            ! Get the Becke grid for atom "c" (leaky)
+            .becke_grid.make_atom_grid(pt,wt,c)
 
-         ! Weight the atom "c" density
-         rho = rho*wt
+            ! Apply stockholder weights "Wc" for atom "c" to "wt"
+            .apply_stockholder_atom_weight(wt,c,pt)
+
+            ! Prune the grid with new "wt"
+            .becke_grid.prune_grid(pt,wt)
+
+            ! Density for atom "c"
+            n_pt = pt.dim1   ! <-- New n_pt !!!
+            rho.create(n_pt)
+            .make_ED_grid_r_v2(rho,pt,.density_mx.r,cutoff)
+
+            ! Weight the atom "c" density
+            rho = rho*wt
+
+         end
 
          ! Get aspherical form factor sf_u
          .make_atom_FFs_on_grid(sf_u,k_pts,pt,rho,c)
@@ -6807,7 +7154,7 @@ contains
 !  Angular decomposition of the Hirshfeld atoms
 !  ============================================
 
-   make_atom_lm_radial_functions(f,radii,a,l_max,l_lebedev,amplitude,weighted,use_cell_map) :: leaky, PURE
+   make_atom_lm_radial_functions(f,radii,a,l_max,l_lebedev,R,amplitude,weighted,use_cell_map) :: leaky, PURE
    ! Set "f(i,lm)" to the radial functions of Hirshfeld atom "a", l = 0 to
    ! "l_max", column lm = l^2 + l + m + 1 with m = -l to l: on the sphere
    ! of radius "radii(i)" about its nucleus, the integral over directions
@@ -6817,14 +7164,18 @@ contains
    ! expanded instead, whose power integrals over s are the populations
    ! n^A_l. With "weighted" FALSE the weight is left out, and with
    ! "use_cell_map" TRUE the density is the Fourier density of ".cell_map"
-   ! in place of the wavefunction's: together those give the radial
-   ! functions of the cell density about the nucleus, which
+   ! seen through its window in place of the wavefunction's, so that the
+   ! atoms compare with the local moments and carry no series-termination
+   ! ripple; with the weight left out and the window negligible those are
+   ! the radial functions of the cell density about the nucleus, which
    ! CELL_MAP:make_radial_functions gives exactly. Y_lm are real harmonics
-   ! of unit integral over the sphere; m = -1, 0, 1 are y, z, x.
+   ! of unit integral over the sphere, in the frame whose axes are the
+   ! columns of "R"; m = -1, 0, 1 are y, z, x of that frame.
       self :: IN
       f     :: MAT{REAL}, OUT
       radii :: VEC{REAL}, IN
       a,l_max,l_lebedev :: INT, IN
+      R     :: MAT{REAL}(3,3), IN
       amplitude,weighted,use_cell_map :: BIN, IN
 
    ENSURE(.atom.allocated, "no atoms")
@@ -6834,18 +7185,29 @@ contains
    ENSURE(NOT use_cell_map OR .cell_map.allocated, "no cell_map")
 
       lebedev :: LEBEDEV@
-      Y,shell :: MAT{REAL}@
+      cluster :: VEC{ATOM}@
+      ref :: VEC{INT}@
+      Y,shell,dirs :: MAT{REAL}@
       rho,wa  :: VEC{REAL}@
       ra :: VEC{REAL}(3)
       i,j,n_leb,lv,m,lm,col :: INT
+      crystal_weight :: BIN
 
-      ! The angular grid, and the harmonics at its points (unit vectors, so
-      ! the solid harmonics are the surface harmonics)
+      ! The atom of a crystal density takes the crystal's atoms in its weight
+      crystal_weight = weighted AND use_cell_map AND .crystal.allocated
+      if (crystal_weight) &
+         .make_crystal_cluster_for_atom(cluster,ref,a,maxval(radii)+12.0d0)
+
+      ! The angular grid, and the harmonics at its points in the frame of
+      ! "R" (unit vectors, so the solid harmonics are the surface harmonics)
       lebedev.create
       lebedev.set_l(l_lebedev)
       n_leb = lebedev.n_pts
+      dirs.create(n_leb,3)
+      dirs = matmul(lebedev.pts,R)
       Y.create(n_leb,(l_max+1)*(l_max+1))
-      FOURIER_SUMS:make_solid_harmonics(Y,lebedev.pts,l_max)
+      FOURIER_SUMS:make_solid_harmonics(Y,dirs,l_max)
+      dirs.destroy
 
       shell.create(n_leb,3)
       rho.create(n_leb)
@@ -6861,11 +7223,14 @@ contains
 
          ! The atom's density on it
          if (use_cell_map) then
-            .cell_map.make_values_at(rho,shell)
+            .cell_map.make_blurred_values_at(rho,shell)
          else
             .make_ED_grid_r(rho,shell)
          end
-         if (weighted) then
+         if (crystal_weight) then
+            .make_cluster_stockholder_weight(wa,a,shell,cluster,ref)
+            rho = wa*rho
+         else if (weighted) then
             .make_stockholder_atom_weight(wa,a,shell)
             rho = wa*rho
          end
@@ -6887,6 +7252,10 @@ contains
       shell.destroy
       Y.destroy
       lebedev.destroy
+      if (crystal_weight) then
+         ref.destroy
+         cluster.destroy
+      end
 
    end
 
@@ -6919,13 +7288,17 @@ contains
    !    sum_A sum_lm f^A_lm(|r - c_A|) Y_lm(r - c_A),
    !
    ! l from 0 to the cell_map block's l_max, or l_value alone when that is
-   ! set, so the map is the density filtered to those l; with every atom
+   ! set, so the map is the density filtered to those l, and with m_value
+   ! set as well one component m of that l, in the frame of the block's
+   ! axes (the sum over m does not depend on the frame); with every atom
    ! and l_max large enough it tends to the electron density. "amplitude"
-   ! rebuilds sqrt(w_A rho) instead. The atoms are those of the block's
-   ! atoms= (indices or tags), or all of them. Each atom's radial functions
-   ! are made on a table of radii 0.05 bohr apart to 10 bohr and
-   ! interpolated cubically between them; beyond 10 bohr an atom adds
-   ! nothing. Values are in atomic units.
+   ! rebuilds sqrt(w_A rho) instead. The density expanded is the
+   ! wavefunction's, or the block's Fourier density when its
+   ! density_source is cell_map, which must then have been made. The atoms
+   ! are those of the block's atoms= (indices or tags), or all of them. Each
+   ! atom's radial functions are made on a table of radii 0.05 bohr apart
+   ! to 10 bohr and interpolated cubically between them; beyond 10 bohr an
+   ! atom adds nothing. Values are in atomic units.
       self :: IN
       grid :: VEC{REAL}, OUT
       pts  :: MAT{REAL}, IN
@@ -6936,15 +7309,17 @@ contains
    ENSURE(grid.dim==pts.dim1, "grid: wrong dim")
    ENSURE(pts.dim2==3, "pts: wrong dim2")
 
-      f,Y,d :: MAT{REAL}@
+      f,Y,d,dr :: MAT{REAL}@
       radii :: VEC{REAL}@
       atoms :: VEC{INT}@
+      R  :: MAT{REAL}(3,3)
       ca :: VEC{REAL}(3)
       step,r_max,s,t,val,sl :: REAL
       fm1,f0,f1,f2 :: REAL
-      n_rad,n_lm,n_pts,i,j,k,a,lv,m,lm,col,l_lo,l_hi,l_max,l_leb :: INT
+      n_rad,n_lm,n_pts,i,j,k,a,lv,m,lm,col,l_lo,l_hi,l_max,l_leb,m_lo,m_hi :: INT
+      use_cell_map :: BIN
 
-      ! Which l, which atoms
+      ! Which l, which m, which atoms, which density
       l_max = .cell_map.l_max
       if (.cell_map.l_value>=0) then
          l_lo = .cell_map.l_value; l_hi = .cell_map.l_value
@@ -6952,6 +7327,7 @@ contains
       else
          l_lo = 0; l_hi = l_max
       end
+      use_cell_map = .cell_map.density_source=="cell_map"
       n_lm  = (l_max+1)*(l_max+1)
       l_leb = max(2*l_max+2, 29)
       .atoms_for_cell_map(atoms)
@@ -6969,19 +7345,25 @@ contains
       grid = ZERO
       f.create(n_rad,n_lm)
       d.create(n_pts,3)
+      dr.create(n_pts,3)
       Y.create(n_pts,n_lm)
+
+      ! The expansion and the rebuild use the same frame, that of the axes
+      R = .cell_map.axes.matrix
 
       do k = 1,atoms.dim
 
          a  = atoms(k)
          ca = .atom(a).position
-         .make_atom_lm_radial_functions(f,radii,a,l_max,l_leb,amplitude,TRUE,FALSE)
+         .make_atom_lm_radial_functions(f,radii,a,l_max,l_leb,R,amplitude,TRUE,use_cell_map)
 
-         ! The solid harmonics of the displacements from the nucleus
+         ! The solid harmonics of the displacements from the nucleus, with
+         ! their components taken along the axes of the frame
          do i = 1,3
             d(:,i) = pts(:,i) - ca(i)
          end
-         FOURIER_SUMS:make_solid_harmonics(Y,d,l_max)
+         dr = matmul(d,R)
+         FOURIER_SUMS:make_solid_harmonics(Y,dr,l_max)
 
          ! Each point: interpolate the radial functions at its distance from
          ! the four table entries around it, and add the harmonics' sum
@@ -6998,7 +7380,11 @@ contains
                   if (lv>0) cycle
                   sl = ONE
                end
-               do m = -lv,lv
+               m_lo = -lv; m_hi = lv
+               if (.cell_map.m_value/=-99 AND abs(.cell_map.m_value)<=lv) then
+                  m_lo = .cell_map.m_value; m_hi = m_lo
+               end
+               do m = m_lo,m_hi
                   lm  = lv*lv + lv + m + 1
                   col = FOURIER_SUMS:harmonic_column(lv,m)
                   fm1 = f(j,lm);   f0 = f(j+1,lm)
@@ -7014,6 +7400,7 @@ contains
       end
 
       Y.destroy
+      dr.destroy
       d.destroy
       f.destroy
       radii.destroy
@@ -7103,6 +7490,261 @@ contains
 
    end
 
+   set_cell_map_axes :: PURE
+   ! Resolve the centre and axes of the cell_map block that were given by
+   ! atom indices against the atoms, before the block is used
+      self :: INOUT
+
+   ENSURE(.cell_map.allocated,"no cell_map")
+   ENSURE(.atom.allocated,"no atoms")
+
+      if (.cell_map.axes.uses_atoms) .cell_map.axes.set_from_atoms(.atom)
+
+   end
+
+   make_cell_map :: leaky
+   ! Fill ".cell_map" with the Fourier coefficients of its kind from the
+   ! crystal's diffraction data, and with "fill_missing" set from the
+   ! reflections missing from the data as well, valued by the refined model
+   ! (MOLECULE.MAIN:make_filled_reflections, done when the block is read).
+   ! The refinement's reflections are left as they were.
+      self :: INOUT
+
+   DIE_IF(.crystal.deallocated, "no crystal")
+   DIE_IF(.cell_map.fill_missing AND .cell_map.filled.deallocated, "fill_missing: the filled reflections were not made")
+
+      saved :: VEC{REFLECTION}@
+
+      if (.cell_map.kind=="mtz") then
+         ! The map's coefficients come from two columns of the MTZ file,
+         ! standing in for the refinement's reflections while the map is made
+         DIE_IF(.mtz.deallocated, "a map of kind mtz needs an MTZ file: give mtz= first")
+         saved = .crystal.xray_data.reflections
+         .crystal.xray_data.reflections.read_MTZ_columns(.mtz, &
+            .cell_map.mtz_amplitude_column,.cell_map.mtz_phase_column,.cell_map.mtz_sigma_column)
+         .crystal.make_cell_map(.cell_map)
+         .crystal.xray_data.reflections = saved
+         saved.destroy
+      else if (.cell_map.fill_missing) then
+         saved = .crystal.xray_data.reflections
+         .crystal.xray_data.reflections.append(.cell_map.filled)
+         .crystal.make_cell_map(.cell_map)
+         .crystal.xray_data.reflections = saved
+         saved.destroy
+      else
+         .crystal.make_cell_map(.cell_map)
+      end
+
+   end
+
+   put_cell_map_sphere_averages :: leaky
+   ! For every atom named ".cell_map.sphere_atom" (the first part of its
+   ! label, "O" for the carbonyl oxygen of a PDB residue), average the
+   ! three l = 1 Riesz or local-moment components of the cell map, x, y
+   ! and z in the cartesian frame, over the points of a cubic lattice of
+   ! spacing ".cell_map.sphere_spacing" within ".cell_map.sphere_radius"
+   ! of the atom. Put, for each atom, the mean vector in e/A^3, its
+   ! length, and its angle to the bond from the atom named
+   ! ".cell_map.sphere_bond_atom" of the same residue and chain ("C",
+   ! so the angle is to the C->O direction), as a table and as the file
+   ! <name>.<kind>.sphere_<radius>A, one line per atom. The atoms are
+   ! numbered as in the atom list. This is the local descriptor of the
+   ! dipolar field used for the carbonyl groups of a protein.
+      self :: INOUT
+
+   DIE_IF(.crystal.deallocated, "no crystal")
+   DIE_IF(.atom.deallocated, "no atoms")
+
+      pts :: MAT{REAL}@
+      values :: VEC{REAL}@
+      d :: MAT{REAL}@
+      sel,bond :: VEC{INT}@
+      off :: MAT{REAL}@
+      b :: VEC{REAL}(3)
+      file :: STR
+      r,h,x,y,z,r2,norm,angle,fac3 :: REAL
+      n_sel,n_off,n,i,j,k,m,a,p,c,n_side :: INT
+      m_of :: VEC{INT}(3)
+
+      if (.cell_map.deallocated) .cell_map.create
+   DIE_IF(.cell_map.is_deformation_kind AND .cell_map.F_pro.deallocated, "a deformation kind needs the promolecule: give cell_map= after the structure factors")
+      .set_cell_map_axes
+      .make_cell_map
+
+      ! The atoms to average about, and the bond atom of each
+      sel.create(.n_atom)
+      bond.create(.n_atom)
+      n_sel = 0
+      do a = 1,.n_atom
+         if (.label_head(a)/=.cell_map.sphere_atom) cycle
+         n_sel = n_sel + 1
+         sel(n_sel)  = a
+         bond(n_sel) = 0
+         do c = 1,.n_atom
+            if (.label_head(c)/=.cell_map.sphere_bond_atom) cycle
+            if (.atom(c).compound_sequence_id/=.atom(a).compound_sequence_id) cycle
+            if (.atom(c).asym_id/=.atom(a).asym_id) cycle
+            bond(n_sel) = c
+            exit
+         end
+      end
+      DIE_IF(n_sel==0, "no atoms named "//trim(.cell_map.sphere_atom))
+
+      ! The lattice of offsets within the sphere
+      r = .cell_map.sphere_radius
+      h = .cell_map.sphere_spacing
+      n_side = floor(r/h)
+      off.create((2*n_side+1)**3,3)
+      n_off = 0
+      do i = -n_side,n_side
+      do j = -n_side,n_side
+      do k = -n_side,n_side
+         x = i*h; y = j*h; z = k*h
+         r2 = x*x + y*y + z*z
+         if (r2>r*r) cycle
+         n_off = n_off + 1
+         off(n_off,:) = [x,y,z]
+      end
+      end
+      end
+
+      ! The points, sphere by sphere
+      pts.create(n_sel*n_off,3)
+      p = 0
+      do n = 1,n_sel
+         do m = 1,n_off
+            p = p + 1
+            pts(p,:) = .atom(sel(n)).position + off(m,:)
+         end
+      end
+
+      ! The three components at the points, averaged over each sphere
+      m_of = [1,-1,0]   ! m = +1, -1, 0 are x, y, z
+      fac3 = BOHR_PER_ANGSTROM**3
+      .cell_map.l_value = 1
+      GAUSSIAN_DATA:set_indices(1)
+      values.create(pts.dim1)
+      d.create(n_sel,3)
+      do c = 1,3
+         .cell_map.m_value = m_of(c)
+         .cell_map.make_map_at(values,pts)
+         p = 0
+         do n = 1,n_sel
+            d(n,c) = ZERO
+            do m = 1,n_off
+               p = p + 1
+               d(n,c) = d(n,c) + values(p)
+            end
+            d(n,c) = d(n,c)*fac3/n_off
+         end
+      end
+      .cell_map.m_value = -99
+
+      ! The table, and the file
+      file = trim(.name)//"."//trim(.cell_map.kind)
+      if (.cell_map.kind=="mtz") file = trim(file)//"."//trim(.cell_map.mtz_amplitude_column)
+      file = trim(file)//".sphere_"//trim((r*ANGSTROM_PER_BOHR).to_str("f4.2"))//"A"
+
+      stdout.flush
+      stdout.text("=======================================")
+      stdout.text("Sphere averages of the l = 1 components")
+      stdout.text("=======================================")
+      stdout.flush
+      stdout.show("Kind                    =",.cell_map.kind)
+      if (.cell_map.kind=="mtz") then
+      stdout.show("MTZ columns             =",trim(.cell_map.mtz_amplitude_column)//" "//trim(.cell_map.mtz_phase_column))
+      end
+      stdout.show("Moment kind             =",.cell_map.moment_kind)
+      stdout.show("Atoms named             =",.cell_map.sphere_atom)
+      stdout.show("Bond atom named         =",.cell_map.sphere_bond_atom)
+      stdout.show("Sphere radius/A         =",r*ANGSTROM_PER_BOHR)
+      stdout.show("Point spacing/A         =",h*ANGSTROM_PER_BOHR)
+      stdout.show("Points per sphere       =",n_off)
+      stdout.show("No. of atoms            =",n_sel)
+      stdout.show("Written to              =",trim(file))
+      stdout.text(". <d> in e/A^3, the mean of the x, y, z components over the sphere;")
+      stdout.text("  the angle is between <d> and the bond vector, bond atom to atom")
+      stdout.flush
+      stdout.dash(int_fields=2,real_fields=5)
+      stdout.put("Atom",int_width=TRUE)
+      stdout.put("Label",int_width=TRUE)
+      stdout.put("<d_x>")
+      stdout.put("<d_y>")
+      stdout.put("<d_z>")
+      stdout.put("|<d>|")
+      stdout.put("Angle/deg")
+      stdout.flush
+      stdout.dash(int_fields=2,real_fields=5)
+      do n = 1,n_sel
+         a = sel(n)
+         norm = norm2(d(n,:))
+         angle = -ONE
+         if (bond(n)>0) then
+            b = .atom(a).position - .atom(bond(n)).position
+            if (norm>ZERO) angle = acos(max(-ONE,min(ONE,dot_product(d(n,:),b)/(norm*norm2(b)))))*DEGREE_PER_RADIAN
+         end
+         .put_sphere_average_line(a,d(n,:),norm,angle)
+      end
+      stdout.dash(int_fields=2,real_fields=5)
+
+      ! The same lines to the file
+      stdout.redirect(file)
+      stdout.text("# Sphere averages of the l = 1 components of the cell map: atom index,")
+      stdout.text("# label, <d_x> <d_y> <d_z> |<d>| in e/A^3, angle in degrees to the bond")
+      stdout.text("# from "//trim(.cell_map.sphere_bond_atom)//" to "//trim(.cell_map.sphere_atom)//"; -1 if no bond atom")
+      do n = 1,n_sel
+         a = sel(n)
+         norm = norm2(d(n,:))
+         angle = -ONE
+         if (bond(n)>0) then
+            b = .atom(a).position - .atom(bond(n)).position
+            if (norm>ZERO) angle = acos(max(-ONE,min(ONE,dot_product(d(n,:),b)/(norm*norm2(b)))))*DEGREE_PER_RADIAN
+         end
+         .put_sphere_average_line(a,d(n,:),norm,angle)
+      end
+      stdout.revert
+
+      d.destroy
+      values.destroy
+      pts.destroy
+      off.destroy
+      bond.destroy
+      sel.destroy
+
+   end
+
+   put_sphere_average_line(a,d,norm,angle) :: private
+   ! Put one line of the sphere-average table: atom "a", its label, the
+   ! mean vector "d", its length "norm" and its "angle" to the bond
+      self :: IN
+      a :: INT, IN
+      d :: VEC{REAL}(3), IN
+      norm,angle :: REAL, IN
+
+      stdout.put(a)
+      stdout.put(.atom(a).label,int_width=TRUE)
+      stdout.put(d(1)); stdout.put(d(2)); stdout.put(d(3))
+      stdout.put(norm)
+      stdout.put(angle)
+      stdout.flush
+
+   end
+
+   label_head(a) result (res) :: pure, private
+   ! The first part of the label of atom "a", before the first "-": the
+   ! atom name of a PDB or mmCIF model
+      self :: IN
+      a :: INT, IN
+      res :: STR
+
+      i :: INT
+
+      res = .atom(a).label
+      i = index(res,"-")
+      if (i>1) res = res(1:i-1)
+
+   end
+
    make_cell_map_grid(grid,pts) :: leaky
    ! Make the map described by ".cell_map" at the cartesian points "pts",
    ! one row per point: the residual, observed or model density of the
@@ -7121,13 +7763,15 @@ contains
       if (.cell_map.deallocated) .cell_map.create
 
    DIE_IF(.cell_map.sharpen_U>ZERO AND .cell_map.l_value<0, "sharpen_u needs a window: set l_value")
+   DIE_IF(.cell_map.l_value>=0 AND .cell_map.moment_kind=="gaussian" AND .cell_map.window_width<=ZERO, "a local-moment map needs a positive window_width")
    DIE_IF(.cell_map.is_deformation_kind AND .cell_map.F_pro.deallocated, "a deformation kind needs the promolecule: give cell_map= after the structure factors")
 
-      .crystal.make_cell_map(.cell_map)
+      .set_cell_map_axes
+      .make_cell_map
       .cell_map.make_map_at(grid,pts)
 
-      ! Change to /A3
-      grid = BOHR_PER_ANGSTROM**3 * grid
+      ! Change to /A3, unless the map is in units of its noise
+      if (NOT .cell_map.in_sigma_units) grid = BOHR_PER_ANGSTROM**3 * grid
 
    end
 
@@ -7278,6 +7922,7 @@ contains
       stdout.show("- distance to it        = ",mind*fac)
       end
       stdout.show("RMS                     = ",rmsp)
+      .put_residual_density_analysis(map_mat3(1:nx-1,1:ny-1,1:nz-1))
       end
 
       ! Write cube file
@@ -7320,6 +7965,197 @@ contains
       ! Clean
 !     pt.destroy
 !     map.destroy
+
+   end
+
+   put_residual_density_analysis(rho) :: leaky
+   ! Put the residual-density analysis of Meindl & Henn (2008, Acta Cryst.
+   ! A64, 404) of "rho", the residual density in e/A^3 on a grid over one
+   ! unit cell without its repeated end planes: the gross and net residual
+   ! electrons, the flatness rho0_max - rho0_min, and the fractal dimension
+   ! of the iso-surface of each value x of rho in steps of 0.01 e/A^3, by
+   ! their line-counting algorithm,
+   !
+   !    d^f(x) = log N(x) / log(1/eps),   eps = n_pairs^(-1/3),
+   !
+   ! N(x) the number of pairs of neighbouring grid points along the three
+   ! axes whose values span x. For Gaussian noise alone d^f is a parabola
+   ! in x. d^f(0) depends on the grid spacing, so compare it only between
+   ! grids of one spacing. Writes <name>.fractal_dimension, its gnuplot
+   ! script, and the picture if gnuplot is installed.
+      self :: IN
+      rho :: MAT3{REAL}, IN
+
+      n_cross :: VEC{INT}@
+      level,df :: VEC{REAL}@
+      head,data,script,image,aa :: STR
+      step,vol,e_gross,e_net,rmin,rmax,df0,neg2,pos2,log_inv_eps,half,y :: REAL
+      nx,ny,nz,i,j,k,kmin,kmax,n_lev,n_pairs,n_pt,m :: INT
+
+      step = 0.01
+      nx = rho.dim1
+      ny = rho.dim2
+      nz = rho.dim3
+      n_pt = nx*ny*nz
+
+      ! The global descriptors
+      vol  = .crystal.unit_cell.volume*ANGSTROM_PER_BOHR**3
+      rmin = minval(rho)
+      rmax = maxval(rho)
+      e_gross = vol/(2*n_pt)*sum(abs(rho))
+      e_net   = vol/n_pt*sum(rho)
+
+      ! The pairs spanning each level, added as +1 at the lowest level a
+      ! pair spans and -1 just above its highest, then summed upward
+      kmin = ceiling(rmin/step)
+      kmax = floor(rmax/step)
+      n_cross.create(kmax-kmin+2)
+      n_cross = 0
+      do k = 1,nz
+      do j = 1,ny
+      do i = 1,nx
+         if (i<nx) .add_level_span(n_cross,rho(i,j,k),rho(i+1,j,k),kmin,step)
+         if (j<ny) .add_level_span(n_cross,rho(i,j,k),rho(i,j+1,k),kmin,step)
+         if (k<nz) .add_level_span(n_cross,rho(i,j,k),rho(i,j,k+1),kmin,step)
+      end
+      end
+      end
+      do k = 2,n_cross.dim
+         n_cross(k) = n_cross(k) + n_cross(k-1)
+      end
+
+      ! The fractal dimension at each level that is crossed
+      n_pairs = (nx-1)*ny*nz + nx*(ny-1)*nz + nx*ny*(nz-1)
+      log_inv_eps = log(real(n_pairs,kind=kind(ONE)))/3
+      n_lev = count(n_cross(1:kmax-kmin+1)>0)
+      level.create(n_lev)
+      df.create(n_lev)
+      m = 0
+      do k = kmin,kmax
+         if (n_cross(k-kmin+1)<=0) cycle
+         m = m + 1
+         level(m) = k*step
+         df(m)    = log(real(n_cross(k-kmin+1),kind=kind(ONE)))/log_inv_eps
+      end
+
+      ! d^f at zero, and the levels either side where it falls below 2
+      df0 = ZERO
+      neg2 = ZERO
+      pos2 = ZERO
+      do m = 1,n_lev
+         if (abs(level(m))<step/2) df0 = df(m)
+      end
+      do m = n_lev,2,-1
+         if (level(m)>ZERO) cycle
+         if (df(m)>=2 AND df(m-1)<2) then
+            neg2 = level(m) - step*(df(m)-2)/(df(m)-df(m-1))
+            exit
+         end
+      end
+      do m = 1,n_lev-1
+         if (level(m)<ZERO) cycle
+         if (df(m)>=2 AND df(m+1)<2) then
+            pos2 = level(m) + step*(df(m)-2)/(df(m)-df(m+1))
+            exit
+         end
+      end
+
+      ! The descriptors
+      stdout.flush
+      stdout.text("Residual-density analysis (Meindl & Henn, 2008):")
+      stdout.flush
+      stdout.show("d^f(0)                  =",df0)
+      stdout.show("Flatness/(e A^-3)       =",rmax-rmin)
+      stdout.show("d^f=2 below 0/(e A^-3)  =",neg2)
+      stdout.show("d^f=2 above 0/(e A^-3)  =",pos2)
+      stdout.show("Gross residual e        =",e_gross)
+      stdout.show("Net residual e          =",e_net)
+
+      ! The data file
+      head = "stdout"
+      if (.name/=" " AND .name/="unknown") head = .name
+      data   = trim(head)//".fractal_dimension"
+      script = trim(data)//".gnuplot"
+      image  = trim(data)//".png"
+      stdout.redirect(data)
+      stdout.text("# Fractal dimension distribution of the residual density")
+      stdout.text("# Meindl & Henn (2008) Acta Cryst A 64 p. 404")
+      stdout.text("# ")
+      stdout.text("# 1st column: rho0, the residual density (e/A^3)")
+      stdout.text("# 2nd column: d^f, the fractal dimension of its iso-surface")
+      stdout.text("# ")
+      do m = 1,n_lev
+         stdout.put(level(m))
+         stdout.put(df(m))
+         stdout.flush
+      end
+      stdout.revert
+
+      ! The gnuplot script, labelled as their Fig. 3, with the descriptors
+      aa   = achar(195)//achar(133)
+      half = ceiling(10*max(abs(rmin),abs(rmax)))/TEN
+      y    = 0.95
+      stdout.redirect(script)
+      stdout.text("# ==================")
+      stdout.text("# Gnuplot input file")
+      stdout.text("# ==================")
+      stdout.text("#")
+      stdout.text("# To see this plot type:")
+      stdout.text("#")
+      stdout.text("#    gnuplot -persist '"//trim(script)//"'")
+      stdout.flush
+      stdout.text("set encoding utf8")
+      stdout.text("set title 'fractal dimension (d^f) vs. residual density ({/Symbol r}_0)'")
+      stdout.text("set xlabel '{/Symbol r}_0 [e"//trim(aa)//"^{-3}]'")
+      stdout.text("set ylabel 'd^f'")
+      stdout.text("set xrange ["//trim((-half).to_str("f6.2",left_justify=TRUE))//":"// &
+                                 trim(half.to_str("f6.2",left_justify=TRUE))//"]")
+      stdout.text("set yrange [0:3.3]")
+      stdout.text("set ytics 1 format '%.1f'")
+      stdout.text("set grid ytics")
+      stdout.text("unset key")
+      stdout.text("set arrow from 0,0 to 0,3.3 nohead lc rgb 'gray'")
+      stdout.text("set label 1 'd^f(0) = "//trim(df0.to_str("f6.2",left_justify=TRUE))// &
+                  "' at graph 0.02, graph 0.95")
+      stdout.text("set label 2 '{/Symbol Dr}_0 = "//trim((rmax-rmin).to_str("f7.3",left_justify=TRUE))// &
+                  " e"//trim(aa)//"^{-3}' at graph 0.02, graph 0.90")
+      stdout.text("set label 3 '{/Symbol r}_{0,min} = "//trim(rmin.to_str("f7.3",left_justify=TRUE))// &
+                  ",  {/Symbol r}_{0,max} = "//trim(rmax.to_str("f7.3",left_justify=TRUE))// &
+                  "' at graph 0.02, graph 0.85")
+      stdout.text("set label 4 'd^f = 2 at {/Symbol r}_0 = "//trim(neg2.to_str("f7.3",left_justify=TRUE))// &
+                  ", "//trim(pos2.to_str("f7.3",left_justify=TRUE))//"' at graph 0.02, graph 0.80")
+      stdout.text("set label 5 'e_{gross} = "//trim(e_gross.to_str("f7.2",left_justify=TRUE))// &
+                  " e,  e_{net} = "//trim(e_net.to_str("f7.2",left_justify=TRUE))// &
+                  " e' at graph 0.02, graph 0.75")
+      stdout.text("plot '"//trim(data)//"' using 1:2 with points pt 7 ps 0.5 lc rgb '#1f4e9c'")
+      stdout.revert
+      tonto.call_gnuplot(script,image)
+      stdout.show("Fractal dimension plot  =",trim(image))
+
+      df.destroy
+      level.destroy
+      n_cross.destroy
+
+   end
+
+   add_level_span(n_cross,a,b,kmin,step) :: pure
+   ! Add one to "n_cross" at the lowest level k*step, k >= "kmin", that the
+   ! pair of values "a" and "b" spans, and subtract one just above the
+   ! highest, so that the running sum of "n_cross" is the number of pairs
+   ! spanning each level (put_residual_density_analysis).
+      self :: IN
+      n_cross :: VEC{INT}, INOUT
+      a,b :: REAL, IN
+      kmin :: INT, IN
+      step :: REAL, IN
+
+      k1,k2 :: INT
+
+      k1 = ceiling(min(a,b)/step)
+      k2 = floor(max(a,b)/step)
+      if (k1>k2) return
+      n_cross(k1-kmin+1) = n_cross(k1-kmin+1) + 1
+      n_cross(k2-kmin+2) = n_cross(k2-kmin+2) - 1
 
    end
 

@@ -36,6 +36,7 @@ set(BASIS_SETS ${CMAKE_CURRENT_SOURCE_DIR}/basis_sets
 option(MPI "Use MPI" OFF)
 option(COMPILE_LAPACK "Use the reference implementation of lapack provided" OFF)
 option(LIBXC "Build libxc (external/libxc) and use it for density functionals" OFF)
+option(FFTW "Build FFTW and use it for maps of the unit cell" OFF)
 
 # Java and ANTLR4
 find_package(Java REQUIRED COMPONENTS Runtime Development)
@@ -316,6 +317,46 @@ if(LIBXC)
     message(STATUS "libxc: building external/libxc with ${CMAKE_C_COMPILER}")
 endif()
 
+# FFTW
+# Built from the pinned release tarball, checked by its SHA256, never taken
+# from the system, for the same reason as libxc. The tarball is used rather
+# than FFTW's git repository because the repository lacks the generated
+# transform code. Set FFTW_URL to a local copy to build without a network.
+# Only the double-precision C library is built, with no SIMD and no threads,
+# so the result does not depend on the processor. Tonto reaches it through
+# csrc/tonto_fftw.c. FFTW's build files ask for CMake 3.0, which CMake 4
+# refuses unless CMAKE_POLICY_VERSION_MINIMUM is set.
+if(FFTW)
+    include(FetchContent)
+    set(FFTW_URL "https://www.fftw.org/fftw-3.3.10.tar.gz" CACHE STRING
+        "Where to get the FFTW 3.3.10 release tarball")
+    FetchContent_Declare(fftw3
+        URL ${FFTW_URL}
+        URL_HASH SHA256=56c932549852cddcfafdab3820b0200c7742675be92179e59e6215b340e26467
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "FFTW is linked statically" FORCE)
+    set(BUILD_TESTS OFF CACHE BOOL "FFTW: no tests" FORCE)
+    set(DISABLE_FORTRAN ON CACHE BOOL "FFTW: no Fortran wrappers" FORCE)
+    set(_tonto_policy_min ${CMAKE_POLICY_VERSION_MINIMUM})
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+    set(_tonto_build_type ${CMAKE_BUILD_TYPE})
+    set(CMAKE_BUILD_TYPE Release)
+    FetchContent_GetProperties(fftw3)
+    if(NOT fftw3_POPULATED)
+        FetchContent_Populate(fftw3)
+        add_subdirectory(${fftw3_SOURCE_DIR} ${fftw3_BINARY_DIR} EXCLUDE_FROM_ALL)
+    endif()
+    set(CMAKE_BUILD_TYPE ${_tonto_build_type})
+    set(CMAKE_POLICY_VERSION_MINIMUM ${_tonto_policy_min})
+    target_compile_options(fftw3 PRIVATE -O2)
+    add_library(tonto_fftw STATIC ${CMAKE_CURRENT_SOURCE_DIR}/csrc/tonto_fftw.c)
+    target_compile_options(tonto_fftw PRIVATE -O2)
+    target_include_directories(tonto_fftw PRIVATE ${fftw3_SOURCE_DIR}/api)
+    target_link_libraries(tonto_fftw PUBLIC fftw3)
+    add_compile_definitions(FFTW=1)
+    message(STATUS "FFTW: building FFTW 3.3.10 with ${CMAKE_C_COMPILER}")
+endif()
+
 # MPI
 if(MPI)
     message(STATUS "Building with MPI enabled")
@@ -527,6 +568,7 @@ set(FOO_SRC
     ${FOO_DIR}/file.foo
     ${FOO_DIR}/archive.foo
     ${FOO_DIR}/cif.foo
+    ${FOO_DIR}/mtz.foo
     ${FOO_DIR}/cluster.foo
     ${FOO_DIR}/colour.foo
     ${FOO_DIR}/colour_function.foo
@@ -555,6 +597,7 @@ set(FOO_SRC
     ${FOO_DIR}/marchingcube.foo
     ${FOO_DIR}/capping_square.foo
     ${FOO_DIR}/isosurface.foo
+    ${FOO_DIR}/plot_axes.foo
     ${FOO_DIR}/plot_grid.foo
     ${FOO_DIR}/quadrature.foo
     ${FOO_DIR}/lebedev.foo
@@ -643,6 +686,7 @@ set(FORTRAN_SRC
     ${CMAKE_CURRENT_BINARY_DIR}/buffer.F90
     ${CMAKE_CURRENT_BINARY_DIR}/capping_square.F90
     ${CMAKE_CURRENT_BINARY_DIR}/cif.F90
+    ${CMAKE_CURRENT_BINARY_DIR}/mtz.F90
     ${CMAKE_CURRENT_BINARY_DIR}/cluster.F90
     ${CMAKE_CURRENT_BINARY_DIR}/colour.F90
     ${CMAKE_CURRENT_BINARY_DIR}/colour_function.F90
@@ -726,6 +770,7 @@ set(FORTRAN_SRC
     ${CMAKE_CURRENT_BINARY_DIR}/output_style.F90
     ${CMAKE_CURRENT_BINARY_DIR}/opmatrix.F90
     ${CMAKE_CURRENT_BINARY_DIR}/opvector.F90
+    ${CMAKE_CURRENT_BINARY_DIR}/plot_axes.F90
     ${CMAKE_CURRENT_BINARY_DIR}/plot_grid.F90
     ${CMAKE_CURRENT_BINARY_DIR}/pointgroup.F90
     ${CMAKE_CURRENT_BINARY_DIR}/quadrature.F90
@@ -815,6 +860,7 @@ set(RUN_SRC
     ${RUNFILE_DIR}/run_qr.foo
     ${RUNFILE_DIR}/run_quadrature.foo
     ${RUNFILE_DIR}/run_lsq_restraint.foo
+    ${RUNFILE_DIR}/run_eigensolver.foo
     ${RUNFILE_DIR}/run_gaussian_ff_fit.foo
     ${RUNFILE_DIR}/run_real.foo
     ${RUNFILE_DIR}/run_rys.foo
@@ -1200,6 +1246,10 @@ add_dependencies(tonto_lib antlr4-fortran)
 if(LIBXC)
     target_link_libraries(tonto_lib tonto_libxc)
 endif()
+# CELL_MAP calls the FFTW glue.
+if(FFTW)
+    target_link_libraries(tonto_lib tonto_fftw)
+endif()
 if(COMPILE_LAPACK)
 	target_link_libraries(tonto_lib lapack blas ${MPI_Fortran_LIBRARIES})
 else()
@@ -1255,6 +1305,9 @@ add_executable(run_quadrature    ${CMAKE_CURRENT_BINARY_DIR}/run_quadrature.F90)
 # refinement uses; the `restrained_least_squares_known_answer` ctest. Not EXCLUDE_FROM_ALL for the
 # same reason.
 add_executable(run_lsq_restraint ${CMAKE_CURRENT_BINARY_DIR}/run_lsq_restraint.F90)
+# run_eigensolver checks the pure symmetric eigensolver that solver uses; the
+# `symmetric_eigensolver_known_answer` ctest. Not EXCLUDE_FROM_ALL for the same reason.
+add_executable(run_eigensolver   ${CMAKE_CURRENT_BINARY_DIR}/run_eigensolver.F90)
 # run_libxc checks that Tonto can call libxc, against closed forms; the
 # `libxc_gives_slater_exchange` ctest. Built only with -DLIBXC=ON.
 if(LIBXC)
@@ -1311,6 +1364,7 @@ target_link_libraries(run_least_squares tonto_lib ${LAPACK_LIBRARIES} ${MPI_LIBR
 target_link_libraries(run_system_commands tonto_lib ${LAPACK_LIBRARIES} ${MPI_LIBRARIES})
 target_link_libraries(run_quadrature    tonto_lib ${LAPACK_LIBRARIES} ${MPI_LIBRARIES})
 target_link_libraries(run_lsq_restraint tonto_lib ${LAPACK_LIBRARIES} ${MPI_LIBRARIES})
+target_link_libraries(run_eigensolver   tonto_lib ${LAPACK_LIBRARIES} ${MPI_LIBRARIES})
 target_link_libraries(run_gaussian_ff_fit tonto_lib ${LAPACK_LIBRARIES} ${MPI_LIBRARIES})
 if(WITH_MPI)
     target_link_libraries(run_mpi_test          tonto_lib ${LAPACK_LIBRARIES} ${MPI_LIBRARIES})

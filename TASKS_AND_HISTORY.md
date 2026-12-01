@@ -78,11 +78,452 @@ because by then it held far more than deferred items.)*
 | [Re-engineering](#re-engineering-flattening-the-object-model-and-first-class-parallelism) | Flattening the object hierarchy inside Foo, and the move to a language with first-class parallelism |
 | [Archive](#done-resolved-and-closed-archive) | Done, resolved, and won't-do — kept for the reasoning |
 
-## START HERE (2026-10-12, night): next is the reset of the grid levels
+## 2026-11-30: mode-fitting paper for Bürgi, draft due 17 December; NoMoRe compared
 
-**Next action:** reset the DFT grid levels, first in the order of work of
-`docs/TASK_HAR_STANDARDISATION.md` section 7 (entry *Tune the DFT grid levels* under *Science
-and features*). The atomic density tables, second in that order, are done.
+Dylan meets Hans-Beat Bürgi on 17 or 18 December 2026 and wants a draft paper on mode fitting by
+then. **Remind Dylan to start at the end of the week of 30 November (Friday 4 December), or in the
+week of 7 December at the latest.** Plan, NoMoRe notes and the crystal-force-field prior:
+`docs/TASK_ON_MODE_FITTING.md` §11. The comparison with NoMoRe is REPORT_ON_MODE_FITTING §1.9, with urea in §5. The
+benzene X-ray data of Bürgi et al. (2002) were never deposited and Bürgi no longer has them; ask
+Spackman, Dittrich or Durham.
+
+## START HERE (2026-11-18): J embedding stage 5, fragment HAR with surroundings, coded on `j-embedding`
+
+**Where the work is.** Branch `j-embedding`, worktree `~/tonto-wt/j-embedding`, release build in
+`release/`, debug build in `debug/` (both gfortran-14, libxc on). Pushed, the two new tests
+blessed on achari2, and **merged to `develop`** on 2026-11-18, on Dylan's word. That merge also
+takes `tfvc-names` and the ADP measures, which the branch carried, to `develop`.
+
+**Done (details in `docs/TASK_J_EMBEDDING.md`, *Stage 5*, and `docs/REPORT_ON_CRYSTAL_EMBEDDING.md`
+§2, §7):**
+- Step 0: fragment HAR with TFVC atoms. It was never coded (the segfault was the whole structure
+  being asked for TFVC walls with no density); now each fragment makes its own TFVC atoms.
+- With `embedding_radius=` or cluster charges in the `scfdata=` of a fragment SCF, each fragment
+  has its surroundings: copies of every fragment within the radius by density and nuclei, the
+  other atoms within `cluster_radius=` by charges and dipoles. Before, fragments were always
+  isolated, whatever the input said. The fragment SCFs are repeated in passes until the densities
+  agree (`<name>.fragment_SCF_passes`). New keyword `put_fragment_neighbours`.
+- Checks: NH3 as one fragment equals the stage 3 molecule to 8 digits in the SCF energy; NH3 in
+  the subgroup P2₁ as two fragments gives that energy for each; pair sums symmetric; NAC
+  monohydrate neighbour lists and pair sums right. Short suite 89 of 89 on the Mac (release), and
+  the ten J-embedding, fragHAR, cluster-charge and quartz tests.
+- Fragment HARs against neutron, RHF and B3LYP, def2-SVP, Hirshfeld atoms: NAC monohydrate
+  (isolated, charges, density + charges) and 8-hydroxyquinolinium hydrogen maleate (charges,
+  density + charges), ten refinements, all converged; `~/tonto-runs/2026-11-17_fraghar_embedding`
+  (README, `compare_nac.out`, `compare_hqm.out`), tables in `docs/TASK_J_EMBEDDING.md`.
+  **Result: no gain from the embedding over cluster charges on these two crystals.** The GoF
+  changes by 0.002 or less in all four pairs (e.g. NAC, B3LYP: 1.5155 charges, 1.5175 density +
+  charges; isolated 1.5257), and the polar X–H bonds move by about 0.01 Å, towards neutron in one
+  pair and away in three. The embedded jobs take 2.7 times as long. Not tried: TFVC atoms, a
+  larger basis, other radii.
+
+**For Dylan to decide.**
+1. Done 2026-11-18: `tests/long/nh3_rhf_DZP_fragHAR_J-embedding` and
+   `tests/long/nh3_P21_rhf_DZP_fragment_SCF_J-embedding` blessed on achari2 (worktree
+   `~/github/tonto-jemb`); suites short + long there 146 of 148, the two usual skips, no failure.
+2. **`kind= fragment-rks` runs the fragments at RHF** unless `use_default_guess_options= FALSE` is
+   also given. Older than this work, and it means any earlier "DFT" fragment HAR without that
+   keyword was Hartree–Fock. Proposed fix in `docs/TASK_J_EMBEDDING.md`; it changes what existing
+   fragment jobs do, so it waits for a yes.
+3. Two behaviour changes made on the way, both in the commits: an ordinary HAR with
+   `use_disk_SFs=` and a TFVC model now stops with a message (it used Hirshfeld weights silently);
+   and `fragHAR_refinement` updates the fragments' atoms before its last SCF (it ran at the
+   geometry before the last step).
+
+**Next, in order:**
+1. The same two crystals with TFVC atoms and def2-TZVP, to see whether the null result above holds
+   (the Gly-Ala TFVC fragment run with STO-3G stopped at its cycle limit, so check convergence).
+2. Fewer passes: each costs one embedding build per fragment; try an extrapolation over the
+   passes. Then the embedded fragment SCF under MPI (it stops at present).
+3. Stage 4, refinements against neutron with the embedding (urea, L-alanine), and the two checks
+   still open from stage 1.
+
+**A note on overnight jobs on the Mac.** With the lid closed or the display asleep the Mac went
+into maintenance sleep: a release rebuild took over an hour and a job got 14% of a processor.
+Start builds and jobs under `caffeinate -i -s` (it holds only while they run).
+
+## START HERE (2026-11-17): J embedding stages 1–3 done on `j-embedding`; fragment HAR next
+
+**Where the work is.** Branch `j-embedding` (pushed, head `98e27f4b`), worktree
+`~/tonto-wt/j-embedding`, release build in `release/`. It carries `tfvc-names` (the TFVC rename,
+`put_tfvc_wall_scans`, the polar X–H scans) and the ADP measures, merged on top of `develop`.
+Not merged to `develop` yet: Dylan decides when.
+
+**Done this session (details in `docs/TASK_J_EMBEDDING.md` and
+`docs/REPORT_ON_CRYSTAL_EMBEDDING.md`):**
+- Schwarz screening of the embedding integrals, with the neighbour's (cd|cd) bounds made at its
+  rotated position; `use_embedding_schwarz_test=` (default TRUE). Results unchanged to 1e-6.
+- Stage 3, a self-consistent embedding: the matrix had been built once, from the promolecule at
+  SCF iteration 0, and never remade (4.9 mEh in tr(VP) on urea). Now it is remade when the
+  density has moved by more than `embedding_update_tolerance=` (default 1e-5, chosen from a
+  series on urea and L-alanine), and afresh at the start of every SCF, so it follows the atoms
+  in a refinement.
+- New test `tests/long/nh3_rhf_DZP_HAR_J-embedding` (5 s, two refinement cycles), blessed on
+  achari2 (worktree `~/github/tonto-jemb`, `reference/` with libxc). Same commit reblessed four
+  references: three TFVC-rename labels, and `urea_rhf_STO-3G_sph-TFVH_FF_fit_buster`, whose
+  reference predated the LKO default and was stale on `develop` too. Suites short + long there:
+  139 of 146 passed, two usual skips, and the five failures were these blessed references (the
+  suite was not rerun after blessing).
+- CI on `master` and `develop` green at `822009af`; the account lock is closed (archive).
+
+**Next, in order:**
+1. **Stage 5, the embedding in fragment HAR**, first case NAC monohydrate (Lübben 2014, data in
+   `~/Dropbox/tonto_data/xray_neutron_set/`). Plan with steps 0–5 and checks (a)–(d) in
+   `docs/TASK_J_EMBEDDING.md`, *Stage 5*. Step 0 is the fragment HAR + TFVC segfault
+   (`~/tonto-runs/2026-11-13_fraghar_tfvc_test`). Estimate about six hours plus runs.
+2. Stage 4, refinements against neutron with the embedding (urea, L-alanine first).
+3. The checks still open from stage 1: the explicit-cluster exactness check and the far limit.
+
+**In parallel, a separate session: the TFVC paper** (results only, no jobs). Start from the
+memory note `tfvc-paper-results-index`. Awaiting Dylan there: the tighter rewrite of
+"Non-rigid atoms"; whether to code eps_own/eps_nb; the abstract still calls eps_AB
+"non-rigidity".
+
+**Smaller items noted on the way:** carbamazepine III neutron data are in the supporting
+information of Sovago et al., Acta Cryst. B 72, 39 (2016), `bi5051sup1.cif` (block
+`formIII_NEUTRON`) and `bi5051formIII_NEUTRONsup6.hkl`; Dylan downloads them (IUCr blocks
+scripts). A far-field scheme to replace the two radii (near: exact embedding; far: atom
+multipoles to quadrupoles, whose integrals exist; Ewald for the lattice) is an idea, not yet
+planned; estimate two to four weeks.
+
+## 2026-10-24: Coulomb embedding planned; r2SCAN added to the neutron benchmark
+
+- **Coulomb embedding** of the HAR molecule by its nearest neighbours' density, taken from its
+  own density matrix (atoms, groups or whole molecules; no exchange): plan in
+  `docs/TASK_J_EMBEDDING.md`, not started. Chosen over a CPCM continuum (Brux et al. 2025,
+  Struct. Dyn. 12, 054101), which Dylan judged too rough. Its last section records the later
+  step, a Shukla-style crystal SCF with exchange and orthogonality; read Manby et al. (2012)
+  on the projector first.
+- **r2SCAN** (Brux et al. recommend it over B3LYP): the 72 jobs of the 2026-10-23 benchmark
+  repeated with `dft_functional= r2scan`, in `~/tonto-runs/2026-10-24_r2scan/` (README there).
+  On urea r2SCAN refines like PBE0; with exact integrals it is not cheaper than B3LYP in Tonto.
+  A tight SCF (1e-6, DIIS 1e-5) gives the same urea structure as the benchmark's 1e-4 and 1e-3.
+- **Later:** benchmark and tune RIJCOSX for accuracy and speed on the molecular clusters,
+  together with the Gaussian form-factor method.
+
+## START HERE (2026-10-21): `grid-optimization` merged to `develop`; the LKO cutoff is on by default
+
+Merged as `593fd1e8` at Dylan's word, references re-blessed on achari2 as `8cddb76b`; CI green on
+all four workflows. `develop` now has the LKO cutoff (Laqua, Kussmann and Ochsenfeld 2018;
+`becke_grid= { lko_cutoff= }`, 5 bohr, on by default) for the grid partition **and the Salvador
+atom**, `partition_scheme= salvador` for the grid, the zone pruning, `n_extra_radial_pts=`,
+`put_xc_energy_on_grid` and the bug fixes of `138b781a`.
+
+- **Conflict:** both branches had added `salvador_stiffness=`. The branch's form is kept
+  (stiffness passed to `Salvador_step`); the cell function falls back to `.Salvador_stiffness`,
+  not a hard-coded 4, so the keyword still changes the TFVC atom; a negative value is a `DIE_IF`.
+- **Eleven references re-blessed**, each first rerun with `lko_cutoff= 0`: five Salvador-family
+  tests and the gly-ala fragment HAR change only through the cutoff (Salvador moments by up to
+  1.56%); six DFT/grid short tests gain a "LKO cutoff" line and their energy components move
+  inside the SCF tolerance with total energies unchanged, because the promolecule's atomic SCFs
+  now inherit the main SCF settings. Suites on achari2 before blessing: 138/149, 2 skipped.
+- **Consequence:** the ninety refinements of `docs/REPORT_ON_LN_TFVC.md` were made without the
+  cutoff; a rerun on today's `develop` needs `lko_cutoff= 0` to reproduce them.
+- Branch `grid-optimization` is fully contained in `develop` and can be deleted.
+
+## TFVC refinement and the SAM paper: see `docs/TASK_ON_TFVC_REFINEMENT.md` (record and to-do, 2026-11-02)
+
+## Earlier (2026-10-20, evening): spherical Salvador atoms — the multipole family `l<n>-tfvc` on branch `sph-tfvc-h`
+
+The day's question was the non-convergence of the spherically averaged Salvador atom. Plan,
+measurements and log were in `docs/TASK_SPH_TFVC_H.md`, now subsumed by `docs/TASK_ON_TFVC_REFINEMENT.md`; the models and the urea results in
+`docs/REPORT_ON_SALVADOR_MODELS.md` §1 and §4. On `sph-tfvc-h` (from `develop` at `4211c2b8`),
+commit `2fa63d55`:
+
+- **TFVA → TFVC** everywhere (topological fuzzy Voronoi *cell* atom, Salvador and Ramos-Cordoba):
+  keywords `tfvc`, `sph-tfvc`, `oc-sph-tfvc`; the old spellings are gone. Two
+  `Salvador_properties` references change by one line of text.
+- **`sph-tfvc+h`** (each H averaged about its density maximum on the bond, a colleague's idea with
+  Sheldrick's resonance): offsets 0.05 Å (def2-SVP) to 0.1 Å (STO-3G); **does not cure** the
+  divergence — H3 goes to 0.39 Å from N1 by cycle 3. `tfvc+h` reproduces `oc-salvador` exactly,
+  as the argument says it must (the centre does not enter a rigid aspherical atom's factor).
+- **`l1-tfvc`, `l2-tfvc`, `l3-tfvc`** (`l0-tfvc` = `sph-tfvc`): each atom's density expanded in
+  real spherical harmonics about its nucleus, truncated at l = n, Fourier–Bessel transformed;
+  nothing fitted. Dylan's conclusion: this is the consistent model and a minimal "RI" correction a
+  protein program could carry (one radial curve per atom type plus a direction). Urea RHF/def2-SVP:
+  every term converges, every column monotonic in l; `l3-tfvc` GoF 4.1 against 3.5 for the full
+  atom, N–H within 0.013 / 0.041 Å. The general code at l = 1 equals a hand-written dipole
+  implementation to every digit. **Judge these models on def2-SVP at least, not STO-3G.**
+- `becke_grid= { salvador_stiffness= k }` (default 4) for softer cell walls.
+- Tests `tests/long/urea_rhf_STO-3G_TFVC-l1_HAR` (renamed from `l1-TFVC`; the `TFVC+H` test was removed with the `+h` code on 2026-10-22).
+
+**Blessed and green on achari2** (`~/github/tonto-interp` on `sph-tfvc-h`, reference build):
+the two new tests got their references; the two `Salvador_properties` references were re-blessed
+after checking that they differ only by the renamed text line, the new stiffness line and the
+urea test's known 1-ulp Hirshfeld-moment marginal; then the short suite passed 89 of 89 (the
+usual rgbi-doctor skip) and the eight long Salvador/TFV tests 8 of 8. References committed as
+`d5f20f9d` and pulled here; **merged to `develop` the same evening** (fast-forward to `125095a7`,
+branch deleted, CI green). Then ninety refinements — urea, L-alanine, glycyl-L-alanine × RHF,
+B3LYP, PBE0 × def2-SVP, def2-TZVP × full atom, `l0`…`l3` — on the Mac and achari2
+(`~/tonto-runs/2026-10-20_ln_tfvc/`, assembled by its `assemble.sh`) went into the new page
+**`docs/REPORT_ON_LN_TFVC.md`**: every multipole job converges, `l3-tfvc` is within GoF ×1.15–1.4
+and 0.03 Å (mean X–H) of the full atom everywhere, and the wavefunction and basis change the
+numbers but not the pattern. Not done: `l4` and beyond (case
+rows stop at 3), `l<n>` with the `tfvp`/`tfvh`/`exphar` radii, the FF-fit/BUSTER writer stays
+l = 0.
+
+## START HERE (2026-10-20): `mtz-reader` merged to `develop`: a protein's MTZ and PDB files in Tonto
+
+Done on `mtz-reader` (from `develop` at `0f145210`), plan and log in `docs/TASK_MTZ_READER.md`:
+`mtz= { file_name= }` reads a CCP4 MTZ file whole (both byte orders, missing values);
+`process_mtz` sets the cell and spacegroup and reads the reflections; `pdb_file=` reads a PDB
+model with ADPs and alternate conformers; `cell_map= { kind= mtz  mtz_columns= FWT PHWT }` makes
+a cell map straight from two columns, with the noise level from SIGFP; and
+`put_cell_map_sphere_averages` averages the dipolar field in spheres about named atoms. On
+Santosh's 6MU9 it reproduces the paper's carbonyl descriptors at $`r_0 = 0.6`$ Å (data–model
+angle median 10.3° against 9.7°, O299 33.5° against 30.8°); the table is in the task document.
+Two speed-ups were needed and are in shared code: `CRYSTAL:make_list_of_equivalents_v2` sorts a
+key instead of comparing every pair (8 min → 1 s on 10⁵ reflections), with a new
+`VEC{INT}:heap_sort` because the quick sort overflows the stack on sorted keys; and the PDB path
+skips the connected-group molecules. Short test `mtz_and_pdb_read` added, its reference from the
+Mac, and it passes unchanged on achari2. **The full suites pass on achari2** (195 of 195,
+2 skipped, in `~/github/tonto-interp/reference` on 2026-10-20) and the short suite on the Mac,
+so the equivalents change leaves every reference as it was. Merged as `9d346e81` at Dylan's
+word; CI green on all four workflows. The branch can be deleted.
+
+Found on the way, not fixed: the translator drops a declared kind (`REAL(REAL_4_KIND)` →
+`REAL`), so `archive.foo`'s single-precision stream writers write doubles; `STR:remove_blanks`
+never returns on a blank-padded string; a new call from one MOLECULE submodule to another can
+close a module-use cycle that CMake cannot build (`docs/TASK_MTZ_READER.md`).
+
+**The paper** goes to **Acta Cryst. A** (Santosh's revision of 2026-10-19, due 2 November,
+package in `~/Dropbox/tonto_data/6mu9_santosh/ib5132_for_Dylan_2026-10-19/`). Two documents are
+to be merged: that package and Dylan's draft `~/Dropbox/tex/conference_talks/2026_ED_L_decomp/merged_iucrj.tex`
+(+ `merged_iucrj.bib`), whose Theory was rewritten this session in the draft's notation with
+Racah's normalisation, derivations in Supplementary Section S10. Dylan reads Santosh's text and
+talks to him before deciding how to combine. Tonto's maps are not yet in Racah's normalisation:
+rescale them (×3.54, 2.05, 1.59 for ℓ = 0, 1, 2) before redrawing the figures, which are still
+in the old scale (a `% CHECK` in the tex marks it). Overnight cube files of 2026-10-18
+(deformation, Laplacian, significance maps for urea, L-alanine, Gly–Ala) are in
+`~/tonto-runs/2026-10-18_overnight_maps/`, undrawn.
+
+Branches cleaned 2026-10-20: `mtz-reader`, `cell-map-noise`, `interpolator-tidy`, `plot-axes`,
+`plot-axes-develop`, `pure-eigensolver`, `tc-tls`, `xcw-wandering` and `buster-ff` deleted, all
+their content being in `develop`; the `~/tonto-wt/*` worktrees for them removed. Kept:
+`grid-optimization`, `damping-repair`, `exact-final-energy` (unmerged work), the `wip/*`
+snapshots, `Lolo*`, `Nice-branch`, `gh-pages`, `develop-gfortran-16`.
+
+## START HERE (2026-10-19): cell-map noise, FFT maps and the residual-density analysis merged to `develop`
+
+Branch **`cell-map-noise`** merged as `97337c47`; CI green on all four workflows. It adds:
+the noise level of every cell map from the measured sigma(F) by Parseval's theorem, and maps
+in units of it (`in_sigma_units=`); the noise at each point (`noise_map=`, Rees 1976: 2.00 times
+the general value on the mm2 sites of urea, as Cruickshank & Rollett give); an optional FFTW build
+(`-DFFTW=ON`, release tarball by FetchContent with SHA256) with `use_fft=` for cell maps, a cubic
+B-spline fitted exactly in Fourier space (`fft_sampling=` default 6, r.m.s. error 4e-4 e/A^3 on
+urea, 60-170 times faster than the direct sum there); and, after every HAR that writes the
+residual cube, the Meindl & Henn (2008) residual-density analysis with its gnuplot plot
+(`<name>.fractal_dimension*`), also as `scripts/residual_density_analysis.py` for any cube.
+Nine references re-blessed on achari2 (`8446a666`): the full suites were run there first, and
+only the nine expected tests failed, each differing only by the new lines.
+
+Overnight cube files of 2026-10-18 (deformation, Laplacian and significance maps for urea,
+L-alanine and Gly-Ala) are in `~/tonto-runs/2026-10-18_overnight_maps/`. The IUCrJ manuscript is
+now `~/Dropbox/tex/conference_talks/2026_ED_L_decomp/merged_iucrj.tex` with `merged_iucrj.bib`;
+it is about twice IUCrJ's seven-page guideline, and Dylan is deciding what moves to the
+supplement.
+
+## START HERE (2026-10-17): interpolator tidy and plot-axes merged to `develop`
+
+Dylan reviewed both branches and asked for them to be merged. **`interpolator-tidy`** is merged
+as it was (`3a61ee49`), and `docs/REPORT_ON_INTERPOLATOR.md` was rewritten shorter, about the
+numerical model and the floating-point intrinsics, at his request; its formula for the table
+points was a factor of two off and is corrected. **`plot-axes`** was started from
+`grid-optimization`, so a direct merge would have brought that branch's unreviewed commits
+(the LKO cutoff on by default among them). Only the nine plot-axes commits were replayed onto
+`develop`, as branch `plot-axes-develop`; it builds on top of the interpolator merge and gives
+the same gly-L-ala populations to every printed digit; merged as `8d52ae28`. **`grid-optimization`
+is untouched and still unmerged.** The plot-axes merge broke `printed_labels_line_up` (a
+heading's rule one character long), fixed in `eeb8b5b3`.
+
+**Re-blessed on achari2 on 2026-10-18** (`128c5929`): 28 references whose only changes are the
+new plot-grid and cell-map printouts (3 short, 5 long, 21 cx; the cell-map cubes list all 16 cell
+atoms), each checked by stripping those blocks and comparing the rest with `agreement_report`
+(loose PASS, no structural mismatch). Also found: the BUSTER test's references (`a8ff624c`) had
+stayed on `buster-ff` when it was merged, so `develop` had the test without them; cherry-picked
+(`edb2dbb9`). 29 of 29 then pass on achari2. The full five suites were run there before the bless:
+only these 29 failed.
+**Decision owed (register):** a new name for `INTERPOLATOR`, which is
+now a table of a decaying spherical function; suggested `RADIAL_TABLE`, keeping the input
+keywords.
+
+What the plot-axes work added on 2026-10-16, Riesz density maps (`moment_kind= riesz`) and
+missing reflections filled by the model (`fill_missing=`), is logged in
+`docs/TASK_PLOT_AXES.md`. The IUCrJ manuscript is in
+`~/Dropbox/tex/conference_talks/2026_ED_angular_decomp_iucrj/`; Dylan is reading it.
+
+## 2026-10-15, evening: local axes for the cell maps; cube files for VESTA
+
+Branch `plot-axes` (from `grid-optimization`, not merged). Dylan, looking at the urea
+$`l = 0, 1, 2`$ maps in VESTA, asked for the $`m`$ components in a frame fixed to the molecule
+(centre atom, $`x`$ along a bond, $`y`$ toward a second atom made perpendicular), the axis code
+shared between `PLOT_GRID` and `CELL_MAP`, the cube writer's cell corrected, and cube files that
+list whole molecules. Plan, decisions and the file-by-file change: `docs/TASK_PLOT_AXES.md`.
+In short: a new type `PLOT_AXES` held by both; the harmonics of the three routines taken at
+$`R^{\mathsf T}\mathbf q`$, no Wigner matrices; `plot_atoms= box | unit_cell | molecules`,
+`use_molecules_as_bbox`, `box_margin=`; `cell.cube` without its repeated plane; and a map on
+the unit cell now lists every atom of the cell (the old writer dropped the asymmetric-unit
+atoms outside the cell: urea's H3). **Consequence:** the two reference cubes of
+`tests/long/urea_rks_B3LYP_def2-TZVP_HAR_cell_maps` gain twelve atoms in their headers and need
+a re-bless on achari2. The check to run and its result are in the task document, section 4.
+Done the same evening: the build is clean on the Mac (`release/`), the checks in the task
+document's section 4 passed, and `m_maps=` was added at Dylan's request: with axes given, a
+`plot` of a local moment writes every $`m`$ component and the norm from them. The urea cubes
+on Dropbox (`~/Dropbox/tonto_data/cell_maps/urea/`, 36 of them, `urea_cubes.stdin`) were
+regenerated at 0.2 bohr in the molecular frame, $`x`$ along C=O, $`y`$ in the plane, $`z`$ out
+of it, for `f_calc`, `f_exp` and the residual, $`l = 0, 1, 2`$; the old cubes were deleted.
+**Not committed yet**, and the two reference cubes still need the achari2 re-bless.
+
+**Next, from 2026-10-16:** options and data apart. `PLOT_GRID` holds the plot options with the
+geometry and `CELL_MAP` holds its options with the coefficients; `SCF_DATA` is misnamed the same
+way. Dylan's decision: `PLOT_OPTIONS`, `CELL_MAP_OPTIONS`, `SCF_OPTIONS` as the blocks a user
+types (`plot_options= { }`, `cell_map_options= { }`, `scf_options= { }`), verbs `make_plot` and
+`make_cell_map`, `PLOT_AXES`, `PLOT_GRID` and `CELL_MAP` as the light data types; not nested.
+Plan and order of work: `docs/TASK_PLOT_OPTIONS.md`. Merge `plot-axes` first.
+
+## START HERE (2026-10-15): the eigensolver and the BUSTER writer are merged; the interpolator tidy waits for review
+
+**Merged to `develop` on 2026-10-15** (branches `pure-eigensolver`, `buster-ff`; the handover of
+2026-10-14 overnight below has the detail): `MAT{REAL}:diagonalize_QR`, the pure Householder
+and QR eigensolver, now behind every refinement's normal equations, with the ctest
+`symmetric_eigensolver_known_answer`; and `FF_fit_format= buster`, the BUSTER `FORMFACTOR` file
+and retyped PDB file, with the long test `urea_rhf_STO-3G_sph-TFVH_FF_fit_buster` blessed on
+achari2. The report `docs/REPORT_ON_SAMS.md` describes the spherical models, the fit, the three
+formats, the least squares behind a refinement and what is left. CI on `develop` is the check.
+
+**Waiting for Dylan's review, not merged: branch `interpolator-tidy`** (`INTERPOLATOR` as one
+table kind, the Slater and Coppens bases and the averaged atoms on it; 186 of 186 of
+`short long cx rgbi` on achari2). Its report, `docs/REPORT_ON_INTERPOLATOR.md`, is on the branch.
+Register row *Review and merge `interpolator-tidy`*, the last TODO.
+
+**Decision owed (Dylan):** whether to scale the normal matrix by its diagonal before the
+near-zero eigen-filter, now that the eigensolver's accuracy is epsilon times the largest
+eigenvalue (section 7 of the SAMS report). **Idea recorded:** replace gnuplot's fit of the form
+factors by Tonto's own Levenberg-Marquardt on `LEAST_SQUARES`, also in that section.
+
+## START HERE (2026-10-14, overnight): three register rows done on three branches
+
+Three branches, each pushed, none merged, all built and tested on achari2 (`reference`, libxc on):
+
+1. **`pure-eigensolver`** -- *A pure symmetric eigensolver for the normal equations*. New
+   `MAT{REAL}:diagonalize_QR`: Householder tridiagonalisation and the implicit symmetric QR
+   algorithm with the Wilkinson shift, Golub and van Loan (3rd ed.) Algorithms 8.3.1 to 8.3.3,
+   reusing `VEC{REAL}:Householder_vector`. It replaces `diagonalize_Jacobi` in
+   `solve_ill_linear_equations_v1` only, so every refinement's normal matrix (restrained or not)
+   goes through it; the 3 x 3 ADP and quadrupole tensors keep Jacobi and no printed axes move.
+   Self-check `check_QR_eigensolver`, program `run_eigensolver`, ctest
+   `symmetric_eigensolver_known_answer`. **Results:** `short long hart`, 145 of 145 reference tests
+   pass unchanged. Time to diagonalise a 322 x 322 normal matrix (the suite's largest refinement,
+   yq28): Jacobi 0.65 s, QR 0.097 s, netlib dsyev 0.072 s; the yq28 job 281 to 269 CPU s. The
+   book's Example 8.3.3 prints 12.831 for its last eigenvalue; it is 12.8437 (the trace is 16).
+   **One decision owed (Dylan):** any orthogonal reduction, dsyev included, gives each eigenvalue
+   to about epsilon times the largest, where Jacobi keeps relative accuracy on a graded matrix.
+   The restrained self-check's 1e12 weight showed it (7.6e-5 left in the free parameters against
+   a 1e-6 tolerance; the check now uses 1e8, which holds the parameter to 4e-8). The suite does
+   not see it. If it should matter -- a normal matrix mixes positions, ADPs and a scale factor --
+   the remedy is to scale the normal matrix by its diagonal before the eigen-filter, which also
+   makes the near-zero criterion unit-free; that changes `n_param_eff` and esds, so it is a
+   science decision, not taken here.
+2. **`buster-ff`** -- *Spherical form factors fitted to Gaussians, for protein refinement*: the
+   BUSTER writer, `FF_fit_format= buster`. Writes `<name>.sph_ff.buster` (`FORMFACTOR` lines in
+   TNT format, the elements from the International Tables then one type for each unique atom)
+   and `<name>.sph_ff.pdb` (the cell and every atom as a `HETATM` record typed as its unique
+   atom in columns 77-82, `C+0.1`, `C-0.1`, ...; 198 types for an element, a label not a charge).
+   Decisions taken on the branch are in `docs/TASK_SPHERICAL_FF_FIT.md` section 2d. New long
+   test `urea_rhf_STO-3G_sph-TFVH_FF_fit_buster`, which compares the PDB file and the stdout
+   (not the `FORMFACTOR` file: a degenerate pair of Gaussians can split differently between
+   machines); blessed on achari2.
+3. **`interpolator-tidy`** -- *Tidy `interpolator.foo`, and move the Slater and Coppens bases to
+   the new table*. `INTERPOLATOR` is one thing now, the octave table: 2566 lines to 470, 15 files,
+   3400 lines out. The Slater and Coppens bases, and the spherically averaged Hirshfeld and
+   bonded density atoms, use it; the old kinds, the function-argument builders and `saved_self`
+   are gone; the old `interpolator=` keywords are read and ignored so an old input (and
+   CrystalExplorer's) still runs. The line plots between atoms carry their own arrays. **Results:**
+   `short long cx rgbi`, 186 of 186 pass, so no reference moved outside the tolerance and nothing
+   was re-blessed. What is left of the density-tables entry is listed under *Science and features*.
+
+Merge order does not matter; the three touch different files except `TASKS_AND_HISTORY.md`.
+On achari2 the worktrees `~/github/tonto-eig` (on `buster-ff`) and `~/github/tonto-interp` (on
+`interpolator-tidy`) each hold a built `reference/` tree; `~/tonto_jacobi` is the pre-eigensolver
+binary used for the timing; the scripts and logs `~/run_*.sh`, `~/run_*.log` can go.
+
+## START HERE (2026-10-15, late afternoon): the cutoff is the default; lowering on two bases
+
+**First thing:** `cat ~/tonto-runs/2026-10-15_lko/status.md`; the lines tagged `[default-on]`
+are the running stage (`lko_default_stage.sh`): the def2-TZVP SCFs of TiCl4 and ScO with Sc
+added to the damped guesses, their reference grids, then the `lko5` lowering against def2-SVP
+and def2-TZVP together (`descend.py`, `BASES=`), state key `lko5:<level>:def2-SVP+def2-TZVP`
+in the store's `descent_def2-SVP.json`, table in the 2026-10-13 folder's `descent_status.md`.
+"ALL DONE (default-on stage)" ends it.
+
+Decided today (Dylan): the LKO cutoff is on by default at 5 bohr (`types.foo`), after the
+`lko5` lowering matched Becke's points at equal accuracy (1,646 / 3,978 / 9,321 / 17,593
+against 1,350 / 4,296 / 11,865 / 16,443) with a smooth argon curve and a local weight build.
+Consequences: every DFT output has one more line and every DFT energy moves at 1e-6, so the
+DFT references need a re-bless on achari2, deferred to the bless the levels will need; until
+then the DFT tests of the short suite fail on the extra line. The grids lowered on def2-SVP
+alone miss on def2-TZVP at `very_low` (SF6, 1.1e-3) and `high` (SF6, Cr(CO)6, 3.8e-6), hence
+the two-basis lowering. Still open: `very_high` is limited on KF by `basis_fn_cutoff` (4e-6),
+not the grid, and the way to test 0.1 µEh is in the task document; a plain SCF with
+`partition_scheme= salvador` stops for want of radii; the papers citing Laqua 2018 that matter
+are in §8 of the task document, Laikov's partition-quality measure first. Results and reading:
+`docs/TASK_ON_GRID_OPTIMIZATION.md` §9, entries of 2026-10-15.
+
+In short: the LKO cutoff (Laqua, Kussmann and Ochsenfeld 2018) is implemented for Becke's and
+Salvador's partitions, keyword `lko_cutoff=` (bohr, 0 = off, the default), code change 8 of §5.
+Check (a): the off path reproduces every stored energy. Check (b): the lowered Becke grids with
+the cutoff at 5 bohr keep `very_low` and `medium` inside their targets, miss `low`'s 0.9 margin
+by a hair and fail `high` (neopentane 2.9e-6, Cr(CO)6 1.7e-6 against 1e-6): non-bonded pairs
+beyond 5 bohr inside compact molecules do move the error by a few 1e-6. Points fall only 0.2 to
+3 %: Tonto's density pruning already takes the saving the paper reports. Checks (c), (d): the
+argon dimer curve is smooth with the cutoff and wobbles by 80 µEh without; no visible kink where
+a pair crosses 5 bohr. Check (e): no time difference at 17 atoms. **Decision pending Dylan,
+once the `lko5` lowering ends:** cutoff on by default at 5 bohr if `lko5` matches Becke's points
+at each level, else a keyword for weakly bound systems. Stratmann-Scuseria is out (Dylan
+agreed): more points than Becke at every level and no `high` grid. New open bug: a plain SCF
+with `partition_scheme= salvador` stops in `partition_Salvador` (no radii set up); the
+fixed-density path works.
+
+Also today: CI on `develop` fixed (commit ee7a795a, a module cycle from the eigensolver timing;
+moved into `run_eigensolver`); `docs/REPORT_ON_SALVADOR_MODELS.md` gained the wall-position
+paragraph in §2 and a to-do in §7 for the Becke and Stratmann-Scuseria cells as atom models.
+After the pipelines: the per-atom and per-shell split of Becke against mixed4, the carbonyl
+radial count, Laqua's g1 to g7 as candidates, timing per point, the levels, COSX.
+
+## START HERE (2026-10-14, late): Becke's partition chosen; Stratmann-Scuseria overnight
+
+The lowering finished at 17:23 (results and Dylan's decision for Becke's partition in
+`docs/TASK_ON_GRID_OPTIMIZATION.md` §9, last entries). Running overnight in
+`~/tonto-runs/2026-10-13_grid_levels/`: the relowering of Becke `high` and mixed4 `medium` from the
+richest assembled grid (`descent_run2.log`), then `overnight_ss.sh`, Stratmann-Scuseria through
+every stage (`overnight_ss.log`; `overnight_ss_done.flag` at the end). Progress table:
+`descent_status.md`. Next: compare ss with Becke; Laqua's g1 to g7 (how to fit them to the zone
+scheme is for Dylan); timing per point; choose the levels.
+
+## START HERE (2026-10-14, night): the grid lowering ran overnight
+
+**First thing:** check the overnight run of `scripts/grid_optimization/descend.py` in
+`~/tonto-runs/2026-10-13_grid_levels/`: `descent_status.md` (one line per candidate and level:
+rounds, worst error, points per atom, settings), `descent_run.log`, and whether it is still
+running (`pgrep -fl descend`). It is restartable: run it again with the same arguments and it
+continues from `~/Dropbox/tonto_data/grid_optimization/descent_def2-SVP.json`. Plan and log:
+`docs/TASK_ON_GRID_OPTIMIZATION.md` §9, last entries. All work is on branch `grid-optimization`
+(pushed; not merged; merging to `develop` needs a good CI). Next after the lowering: compare the
+three candidates on points per atom; add Laqua's g1 to g7 as candidates.
+
+## START HERE (2026-10-14): grid optimisation, XC and COSX together
+
+**Next action:** grid optimisation, `docs/TASK_ON_GRID_OPTIMIZATION.md` (entry *Grid
+optimisation: the DFT levels and the COSX grids* under *Science and features*). On 2026-10-14
+Dylan merged the DFT grid levels and our own COSX grids into one item with one framework, and
+chose the Salvador atom with promolecule radii (`tfvp`) as the grid partition. Scans with Becke's
+partition are running in `~/tonto-runs/2026-10-13_grid_levels/`; the store is
+`~/Dropbox/tonto_data/grid_optimization/`; restart from `scripts/grid_optimization/README.md`.
+Uncommitted on `develop`: code changes 1 and 2 of the plan, and a fix to `ARCHIVE:read` for
+unrestricted matrices. New open bug: *The SCF prints nothing for some molecules* (*Correctness*).
+
+**Earlier (2026-10-12):** reset the DFT grid levels, first in the order of work of
+`docs/TASK_HAR_STANDARDISATION.md` section 7. The atomic density tables, second in that order, are done.
 
 **Merged to `develop` on 2026-10-13, pull request 54:** two-centre smearing with the motion model
 (`tc-tls`), with the rigid-body rotation averaged by formula, three new tests, and nine references
@@ -1077,7 +1518,7 @@ and numerics*.
 **Merged 2026-10-06 (`sg-grids`): the published standard grids,** `becke_grid= { kind= sg-0 | sg-1 |
 sg-2 | sg-3 }`, also in `cosx_grid= { }` and `cosx_final_grid= { }`; off by default; every element
 (unpruned beyond the published tables). achari2: debug, release and reference builds, suite 179/179,
-three new short tests. Everything is in `docs/TASK_COSX_GRIDS.md`. **Result for COSX: the defaults
+three new short tests. Everything is in `docs/TASK_COSX_GRIDS.md` (now Appendix A of `docs/TASK_ON_GRID_OPTIMIZATION.md`). **Result for COSX: the defaults
 stay.** As the final-energy grid SG-1/2/3 give errors up to 0.8 mEh (CFCl3, zinc finger) where `high`
 gives under 0.03 on all nine jobs; the published pruning is what fails. SG-0 for the iterations
 matches `very_low` in error and time. **Dropped by Dylan the same day:** the XC trial of these grids and the questions for John Herbert.
@@ -2579,6 +3020,29 @@ dead keyword line from `develop` and leave the work on its two tags, as was done
 `datafile.foo`. That is a decision for Dylan, not a default.
 
 # Correctness — open bugs that give wrong answers
+
+## The atomic SCF of Cu+ and Sc+ lands in a core-excited state (found 2026-10-14)
+
+`scfdata= { initial_atomic_states= { 1 1 -1 1 } }` for CuCl (Cu+, Cl-), def2-SVP: the atomic UHF
+for Cu+ behind the promolecule settles at -1635.616 hartree with a DIIS error stuck at 3.17,
+about 3 hartree above the Hartree-Fock energy of Cu+, and the job stops (*atomic SCF for the ANOs
+did not converge*). Damping and level shifting to iteration 60, and pFON (3000 K), do not help.
+Sc+ (triplet) the same. Neutral Cu, Sc, Ti, Cr and Ni converge (the last three with damping). The
+starting guess for an ion is the likely cause; try starting from the neutral atom's orbitals.
+Inputs: `~/tonto-runs/2026-10-13_grid_levels/def2-SVP/CuCl/t_pfon2.in`. Found during the grid work,
+`docs/TASK_ON_GRID_OPTIMIZATION.md` §9.
+
+## The SCF prints nothing for some molecules unless `output= TRUE` (found 2026-10-14)
+
+PBE/def2-SVP on the `best` grid, `initial_density= promolecule`: for KF, the water dimer, ScO
+and TiCl4 the `scf` keyword printed no SCF table and no convergence line, and the job went on to
+the next keyword; with `output= TRUE` in `scfdata=` the same job prints everything and has
+converged. H2O, N2, benzene and others print as usual. The output appears to stop after
+*Making gaussian ANO data*, so the guess SCF's `set_output(guess_output)` probably reaches the
+parent's `SCF_data`, perhaps through a shared pointer (`MOLECULE.SET:set_SCF_defaults_from`).
+Not a wrong answer, but a job that hides its SCF cannot be checked. Inputs:
+`~/tonto-runs/2026-10-13_grid_levels/def2-SVP/KF/` (remove the `output= TRUE` line). Found during
+the grid work, `docs/TASK_ON_GRID_OPTIMIZATION.md` §9.
 
 ## Dispersion: what is still open after the 2026-09-05 fix
 
@@ -4390,13 +4854,13 @@ atomic density tables*). Left:
 
 1. **A heavy-atom structure:** the effect on a Hirshfeld weight and a structure factor. Needs
    a data set with an atom beyond Kr, which is also owed to the standardisation.
-2. **Move the Slater and Coppens bases, and the spherically averaged Hirshfeld atoms, to the
-   `octaves` kind,** then delete the kinds nothing uses.
-3. **Tidy `interpolator.foo`:** the sixteen pasted lookup loops (linear or spline, logged or
-   not, with a factor or not, set or add); the families of routines that take a function
-   argument (`_vs` for Slater shells, `_d_`, `_d2_`, `_general_`) and the `saved_self` device
-   that goes with them; every setting held as a string and as a flag; the copy of the whole
-   point array in each lookup; the commented `ENSURE`s.
+2. ~~Move the Slater and Coppens bases, and the spherically averaged Hirshfeld atoms, to the
+   `octaves` kind, then delete the kinds nothing uses.~~ Done, branch `interpolator-tidy`
+   (handover of 2026-10-14, overnight). The averaged atoms (`make_SAHA`, `make_averaged_BDAs`,
+   no test) use a coarser octave table, 64 cells to the power of two from 0.01 bohr, each point
+   costing a spherical shell of density evaluations; a decision taken on the branch.
+3. ~~Tidy `interpolator.foo`.~~ Done, same branch: one table kind, one lookup, no function
+   arguments, no `saved_self`; the old keywords are read and ignored.
 4. **One table for each kind of atom,** with the lightening of the derived types
    (*Re-engineering*): today it is copied to every atom, 0.4 MB each.
 5. **A line plot writes 75 of its 401 points** (`y_width= 0`, `z_width= 0`, `n_x= 401`), then
@@ -4428,12 +4892,33 @@ integrals can be recovered and the algebra rewritten, which is short; the IOTC a
 be. Check against the 2016 paper's numbers, and against PySCF, which has picture-change
 corrected properties for X2C.
 
-## Tune the DFT grid levels to 1e-3, 1e-4 and 1e-5 hartree (Dylan, 2026-10-12)
+## Grid optimisation: the DFT levels and the COSX grids (Dylan, 2026-10-12; merged 2026-10-14)
 
-**The plan is `docs/TASK_GRID_LEVELS.md`** (2026-10-12): five levels, 1e-3 to 1e-7, the test
-systems, the method, the time. Not started.
+**Plan and log: `docs/TASK_ON_GRID_OPTIMIZATION.md`.** Report: `docs/REPORT_ON_GRID_OPTIMIZATION.md`.
+Drivers: `scripts/grid_optimization/`. Store: `~/Dropbox/tonto_data/grid_optimization/`. Run
+folder: `~/tonto-runs/2026-10-13_grid_levels/`. **Register row:** *Grid optimisation: the DFT
+levels and the COSX grids*, which replaces *Tune the DFT grid levels* and *Calibrate our own COSX
+grids*.
 
-**Register row** of the same name. **First in the order of work** of
+**Decided 2026-10-14 (Dylan):** one framework for both grids, with a table of parameters for each
+integrand; the grid partition becomes the Salvador atom with promolecule radii (`tfvp`); all 22
+test systems throughout; the new keywords stay; the work must survive stops (a durable store);
+bugs found on the way are fixed. The COSX record, formerly `docs/TASK_COSX_GRIDS.md`, is Appendix A
+of the plan.
+
+**State, 2026-10-14.** Uncommitted on `develop`: code changes 1, 2 and 4 of the plan
+(`put_xc_energy_on_grid`, `n_extra_radial_pts=`, `partition_scheme= salvador` for the grid) and
+four bug fixes (unrestricted archive read; a missing archive read as zeros; a job named after an
+element losing its archives; a debug-only check in `make_Salvador_radii_pro`). Debug build:
+`ctest -L short` 86 of 86. The Becke scans are done (1,500 evaluations in the store) and show the
+present levels far off target: largest errors 1.1e-2, 1.3e-3, 5.4e-4, 1.5e-4, 3.8e-5 hartree for
+`very_low` to `very_high`. The Salvador scans are running. **Open:** the electron count on the
+reference grid is short by up to 8.6e-4 (KF) where two atoms' cells meet; cause not found, see the
+plan §9. Next: the shell tables by atom, then assemble the levels.
+
+What follows is the entry as it was before the merge.
+
+**First in the order of work** of
 `docs/TASK_HAR_STANDARDISATION.md` section 7. The targets for a GGA energy are 1e-3 hartree at
 `accuracy= very_low`, 1e-4 at `low` and 1e-5 at `medium`, the default, for every element to Rn.
 The levels are not there. PBE against PySCF on very fine grids, `x2c-SVPall`, X2C beyond Kr, after
@@ -7212,6 +7697,15 @@ A science idea from the angular-decomposition work, written up with its argument
 to density modification, the protein case at 0.8 to 1.1 Å and the first test that would decide
 it, in `docs/TASK_DEBLURRING_WITH_A_PRIOR.md`. Not being pursued; not counted as open.
 
+## LATER (Dylan, 2026-11-27): refinement on F² by default, and French–Wilson amplitudes
+
+Tonto refines on |F| and zeroes negative intensities when it reads them; refinement on F²
+(`refine_F= FALSE`) stops with a DIE. Plan: F² with every reflection becomes the default, and
+French–Wilson amplitudes become an option for `refine_F= TRUE` and for map coefficients. The
+plan, where each piece of code goes, the integrals, and the discussion of why macromolecular
+refinement uses F are in `docs/TASK_ON_FRENCH_WILSON.md`. Comes after the Blessing merge and the
+move of the zeroing of negative intensities. Not counted as open.
+
 # Re-engineering: flattening the object model, and first-class parallelism
 
 **LATER (Dylan, 2026-10-07): moved to the later list of the register, with the hoist of `CRYSTAL`;
@@ -7280,6 +7774,62 @@ different question and the one that matters.
 ---
 
 # Done, resolved and closed (archive)
+
+## CLOSED 2026-11-16: GitHub Actions blocked by an account lock — ticket #4988445
+
+From 2026-11-06 every CI job was refused ("account is locked due to a billing issue") though
+nothing was owed. GitHub Support replied that an expired coupon had caused it and lifted the
+lock. `develop`'s CI then ran green at `822009af` (the RHO/GRID cycle fix and macOS-15), and
+`master` was fast-forwarded to it; `master`'s CI is green there too. The register row was
+removed on 2026-11-17. The watch entry as it stood:
+
+> Since 2026-11-06 every CI job on `master` and `develop` is refused before it starts: "The job
+> was not started because your account is locked due to a billing issue." The account owes
+> nothing: GitHub Free, no payment method on file, Actions usage $9.95 gross and $0 billed (all
+> from the public `tonto`), no budgets. So the CI badges are red without any test having run.
+> Ticket #4988445 is open with GitHub Support (support.github.com/tickets).
+>
+> - **When the lock is lifted:** re-run `develop`'s CI from the Actions page, then merge `develop`
+>   to `master` once it is green.
+> - **`develop` carries two fixes that CI has not yet seen:** `881babfa` breaks the RHO↔GRID use
+>   cycle that failed every Linux build of `develop` since the tpfvc merge (`1d67842b`, 2026-10-22;
+>   "Circular ... molecule_rho_module.mod.stamp dependency dropped"); `822009af` moves the five
+>   macOS workflows from `macos-14`, which GitHub no longer offers, to `macos-15`. Checked on the
+>   Mac: clean release build with no circular warning, `ctest -L short` 88/88, and the two
+>   `Salvador_properties` tests and `urea_rhf_STO-3G_TPFVC_HAR` pass.
+
+## DONE 2026-10-14 (overnight): the eigensolver, the BUSTER writer, the interpolator tidy
+
+Three register rows taken together while Dylan was away; results and the one decision owed
+are in the handover of that date at the top. What is kept here is how each was checked.
+
+**Eigensolver.** `perf` is not permitted on achari2 (`perf_event_paranoid` 4), so the solve
+was timed two ways: the yq28 job (322 parameters) with the pre-branch binary and the branch
+binary, 281 and 269 CPU s; and the three solvers on a 322 x 322 normal matrix B^T B inside the
+self-check, printed not asserted. The algorithm was checked outside Tonto by transliterating the
+Fortran line for line into numpy (`~/tonto-runs/2026-10-14_eigensolver/qr_check.py`; `restr.py` there is the restrained case): the book's
+Example 8.3.3, a dense 60 x 60, split and repeated spectra, and the 322 x 322 all agree with
+LAPACK to 1e-14. That check is what found the book's misprint (12.831 for 12.8437) and the
+cause of the restrained check's failure: with the QR solver the 1e12 weight left 7.6e-5 in the
+free parameters; with 1e8, 6e-9 and the held parameter 4e-8 from its prior. The first suite run
+with the branch, before those two fixes, was already 145 of 145 on the reference tests.
+
+**BUSTER writer.** First run stopped in `BUFFER:put_str` with a 259-character line of garbage:
+`unique_index_for_frag_atom` is zero for an atom that is not itself unique, so the type of a
+symmetry-generated atom was read from element zero of the type list. The unique atom it comes
+from is `unique_atom_for_frag_atom`. Also `to_str` trims, so every fixed-width PDB field is
+right-justified by hand. The FORMFACTOR file is not compared by the test for the reason the
+`shelx` test does not compare its coefficients.
+
+**Interpolator tidy.** The edits were made by one anchored script (every replacement asserted
+against the exact text) and all fourteen modules translated on the Mac before the first remote
+build. Two slips found by the build and the diff: a routine that read the point count before the
+radius on the keyword line, and the unused-`self` idiom copied into a routine whose `self` is
+`IN` (gfortran: "Dummy argument 'self' with INTENT(IN) in variable definition context"). The four
+suites passed first time once it compiled, 186 of 186 -- the octave table is a closer
+approximation to the same density than the 0.1 bohr^2 sqrt table it replaces, and the loose
+criterion absorbs the difference. `SLATERBASIS:density_at_radius` looked its table up by r where
+the table was indexed by r^2; it now looks up r^2 (used only by `put_SA_cell_fn_between_atoms`).
 
 ## CLOSED (2026-10-12): the atomic density tables -- no spline, and a mesh that resolves the core
 
