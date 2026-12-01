@@ -125,8 +125,10 @@ from the harmonic HAR of `2026-11-20_yq28_anharmonic_HAR`. Harmonic: GoF 1.0603,
 needed at α = 0.005. `refine_4th_order_for_atoms=` refines third- and fourth-order Gram–Charlier
 terms (25 per atom), which was not known before the run. No dispersion correction (the test values
 in the yq28 IAM tests are not real ones). Run with `ulimit -s unlimited`, on a binary from before
-the heap sort. Open for Dylan: fourth order only; GoF below 1 (σ's too large?); the SCF stops on
-the energy test with the DIIS gradient still about 7e-3 at `convergence= 0.0001`.
+the heap sort. Settled by Dylan: third and fourth order together are fine for now. A GoF below 1
+happens: the σ's may be overestimated, and overfitting seems unlikely; refining on F² might cure
+it, but there are no F² data. The gas-phase SCF stopped on the energy test (ΔE 4e-5) with the DIIS
+error 7e-3, within Dylan's limits for an SCF (ΔE at most 1e-3, DIIS error at most 0.02).
 
 **3. Branch `yq28-sort-test`: a test that the fit plots survive 21534 reflections.**
 `tests/long/yq28_IAM_fit_plots`, one IAM cycle then `put_data_analysis`, 10 s. A binary from
