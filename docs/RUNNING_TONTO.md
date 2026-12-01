@@ -49,6 +49,27 @@ The executable can go anywhere. Two things help:
 - For long jobs, copy the executable to a descriptive name —
   `tonto.oxalic-acid` — so concurrent runs can be told apart in `ps`.
 
+## Ghost atoms
+
+A ghost atom carries its basis set but has no nuclear charge and no electrons.
+It is used for the counterpoise correction of the basis-set superposition error.
+Write it as an ordinary atom with `nuclear_charge= 0` after its label:
+
+```
+atoms= {
+   keys= { label= nuclear_charge= { units= angstrom } pos= }
+   data= {
+      O1   8.0    0.000  0.000  0.000
+      H1   1.0    0.957  0.000  0.000
+      O2   0.0    2.900  0.000  0.000
+   }
+}
+```
+
+The ghost keeps its element, so it gets the library basis set and a DFT grid
+like a real atom. A `Q:0` label makes an atom with no element, which has no
+library basis and no grid.
+
 ## Density functionals
 
 A DFT job has `kind= rks` or `kind= uks` in `scfdata= { }`, and names its
