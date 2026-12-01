@@ -1031,11 +1031,17 @@ contains
       stiffs :: VEC{INT}(3)
       del,sgn,V :: REAL
       n_g,n_rows,n_rule,n_mod,n_k,a,b,n,i,j,side,row,q,r,k,c :: INT
-      only_H,has_U,do_k :: BIN
+      only_H,has_U,do_k,do_rule :: BIN
+      Rp :: MAT3{REAL}@
+      Ssum,Tgt :: MAT4{REAL}@
+      Smol,gmol :: MAT{REAL}@
 
       only_H = FALSE
       if (present(H_only)) only_H = H_only
       del = 0.01d0
+
+      ! The translation sum rule can be checked only if every atom is moved
+      do_rule = NOT only_H
 
       ! The walls of each rule at the reference geometry, as fractions of
       ! each bond; the atom models are the rules at each sharpness, and
@@ -1125,6 +1131,13 @@ contains
       do i = 1,3
          Wall(i,i) = ONE
       end
+      if (do_rule) then
+         Rp.create(n_g,.atom.dim,n_mod)
+         Ssum.create(n_g,3,.atom.dim,n_mod);  Ssum = ZERO
+         Tgt.create(n_g,3,.atom.dim,n_mod);   Tgt  = ZERO
+         Smol.create(n_g,3);  Smol = ZERO
+         gmol.create(n_g,3)
+      end
 
       row = 0
       do a = 1,.atom.dim
@@ -1152,8 +1165,20 @@ contains
                   else;              DA(:,i,q) = (rAp(:,q) - Wc*rho_m)/(TWO*del)
                   end
                end
+               ! For the sum rule: the change of every atom c, not only a
+               if (do_rule) then
+                  do q = 1,n_mod
+                  do c = 1,.atom.dim
+                     .make_model_atom_weight(Wc,c,pt,q,chis,stiffs)
+                     if (side==1) then; Rp(:,c,q) = Wc*rho_p
+                     else;              Ssum(:,i,c,q) = Ssum(:,i,c,q) + (Rp(:,c,q) - Wc*rho_m)/(TWO*del)
+                     end
+                  end
+                  end
+               end
             end
             dd(:,i) = (rho_p - rho_m)/(TWO*del)
+            if (do_rule) Smol(:,i) = Smol(:,i) + dd(:,i)
             .atom(a).set_position(pos0(:,a))
             .set_up_becke_grid
             ptm = pt
@@ -1166,6 +1191,10 @@ contains
                .make_model_atom_weight(Wm,a,ptm,q,chis,stiffs)
                .make_model_atom_weight(Wp,a,ptp,q,chis,stiffs)
                mA(:,i,q) = (Wm*rho0_m - Wp*rho0_p)/(TWO*del)
+            end
+            if (do_rule) then
+               Tgt(:,i,a,:) = mA(:,i,:)
+               gmol(:,i) = (rho0_p - rho0_m)/(TWO*del)
             end
          end
 
@@ -1270,6 +1299,10 @@ contains
       do q = 1,n_mod
          .put_TFVC_atom_nonrigidity_tables(names(q),row_a,row_b,bond_res(:,:,q),atom_res(:,:,q),only_H,do_k)
       end
+      if (do_rule) then
+         .put_translation_sum_rule(Ssum,Tgt,Smol,gmol,wt,names)
+         gmol.destroy; Smol.destroy; Tgt.destroy; Ssum.destroy; Rp.destroy
+      end
 
       ! Put the walls and the wavefunction back
       .make_Salvador_radii
@@ -1311,6 +1344,94 @@ contains
          k = q - 3*(r-1)
          .becke_grid.make_Salvador_cell_fn(W,pt,a,chis(:,:,r),stiffs(k))
       end
+
+   end
+
+   put_translation_sum_rule(S,T,Smol,gmol,wt,names) :: leaky
+   ! Put the translation sum rule check of put_TFVC_atom_nonrigidity.
+   ! Moving every nucleus by the same small step translates the density
+   ! of each atom, so for every atom A of each model the sum over the
+   ! moved nuclei B of d rho_A/d R_B, "S", equals the rigid change
+   ! m_A = -grad rho_A, "T"; and for the molecule the sum of the changes
+   ! d_B, "Smol", equals -grad rho, where "gmol" is grad rho. For each atom
+   ! and model the largest over x, y and z of ||S - T||/||T||, the norms on
+   ! the molecular grid with weights "wt"; the last row is the molecule.
+   ! One significant figure: the order of magnitude is the check.
+      self :: IN
+      S,T :: MAT4{REAL}, IN
+      Smol,gmol :: MAT{REAL}, IN
+      wt :: VEC{REAL}, IN
+      names :: VEC{STR}, IN
+
+      table :: VEC{TABLE_COLUMN}@
+      ids :: VEC{STR}@
+      res :: MAT{REAL}@
+      head,sub :: STR
+      n_atom,n_mod,a,q,i,k :: INT
+      rm :: REAL
+
+      n_atom = .atom.dim
+      n_mod  = names.dim
+
+      ! The residuals
+      res.create(n_atom+1,n_mod)
+      res = ZERO
+      do q = 1,n_mod
+      do a = 1,n_atom
+         do i = 1,3
+            res(a,q) = max(res(a,q), sqrt(sum(wt*(S(:,i,a,q)-T(:,i,a,q))**2)/sum(wt*T(:,i,a,q)**2)))
+         end
+      end
+      end
+      rm = ZERO
+      do i = 1,3
+         rm = max(rm, sqrt(sum(wt*(Smol(:,i)+gmol(:,i))**2)/sum(wt*gmol(:,i)**2)))
+      end
+      res(n_atom+1,:) = rm
+
+      stdout.flush
+      stdout.text("=====================")
+      stdout.text("Translation sum rule")
+      stdout.text("=====================")
+      stdout.flush
+      stdout.text(". Moving every nucleus by the same step translates each atom's density,")
+      stdout.text("  so the sum over the moved nuclei B of d rho_A/d R_B equals -grad rho_A.")
+      stdout.text(". Each entry is the largest over x, y and z of")
+      stdout.text("  || sum_B d rho_A/d R_B + grad rho_A || / || grad rho_A ||")
+      stdout.text("  on the molecular grid; the last row is the molecular density.")
+      stdout.text(". It checks the finite differences and that the atoms move with the walls.")
+
+      ! One column per atom model
+      ids.create(n_atom+1)
+      do a = 1,n_atom
+         ids(a) = .atom(a).label
+      end
+      ids(n_atom+1) = "molecule"
+      table.create(n_mod+1)
+      table(1).set_heading("ID")
+      table(1).set_values(ids)
+      do q = 1,n_mod
+         head = names(q)
+         sub  = " "
+         k = index(head,", wall sharpness ")
+         if (k>0) then
+            sub  = "k="//trim(head(k+17:))
+            head = head(1:k-1)
+         else
+            head = "Hirshfeld"
+         end
+         table(q+1).set_heading(trim(head))
+         table(q+1).set_subhead(trim(sub))
+         table(q+1).set_width(10)
+         table(q+1).set_real_precision(1)
+         table(q+1).set_real_fortran_fmt("e")
+         table(q+1).set_values(res(:,q))
+      end
+      table.put
+
+      table.destroy
+      ids.destroy
+      res.destroy
 
    end
 
