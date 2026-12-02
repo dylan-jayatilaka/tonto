@@ -7677,6 +7677,16 @@ plan, where each piece of code goes, the integrals, and the discussion of why ma
 refinement uses F are in `docs/TASK_ON_FRENCH_WILSON.md`. Comes after the Blessing merge and the
 move of the zeroing of negative intensities. Not counted as open.
 
+## LATER (Dylan, 2026-12-02): the atom shape that minimises the rigid-atom error
+
+The rigid-atom error $`\varepsilon_A`$ of the TFVC paper depends only on the atom at rest,
+$`\rho_A = w_A\rho`$, because the own and neighbour changes always add up to the total response;
+the own/neighbour split is only a diagnostic. Test whether a richer boundary than one TFVC cut
+plane per bond (two planes, a single plane with $`k < 1`$, or the weight that minimises the error
+directly) gives a more rigid hydrogen atom. Cheap: the response comes from the finite-difference
+SCFs once, and each candidate weight costs only a gradient and two integrals. In
+`docs/TASK_ON_OPTIMAL_ATOM_SHAPE.md`. After the TFVC paper; not counted as open.
+
 # Re-engineering: flattening the object model, and first-class parallelism
 
 **LATER (Dylan, 2026-10-07): moved to the later list of the register, with the hoist of `CRYSTAL`;
