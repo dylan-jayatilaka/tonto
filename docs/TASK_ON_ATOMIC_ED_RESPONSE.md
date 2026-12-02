@@ -26,9 +26,18 @@ doing:
 2. No analytic $`\partial^2\rho/\partial Q^2`$ has been used for a vibrationally averaged density or
    structure factors of a molecular crystal. Closest: Michael & Koritsanszky (J. Math. Chem. 53, 250,
    2015) — exact two-centre *rigid* convolution plus ensemble averages for formamide and S8, with
-   BCP properties agreeing within ~10%, H maxima washed out; and Nery et al. (arXiv:2608.27361,
-   2026) — perturbative thermally averaged valence density of silicon, no partition, charge moves
-   into the bonds. Hoser & Madsen's review (IUCrJ 12, 421, 2025) does not mention deforming atoms.
+   BCP properties agreeing within ~10%, H maxima washed out; and Nery, Gupta, Hellman, Allen &
+   Verstraete, "Temperature dependence of the charge density from first principles: application
+   to the (222) forbidden reflection in silicon" (arXiv:2608.27361v1, 2026; read 2026-12-02,
+   `~/Dropbox/manuscripts/Nery_2026_arXiv_2608.27361v1.pdf`). They compute the thermally averaged
+   valence density of silicon two ways, with no partition and no Debye–Waller factor: (i) second
+   order in the phonon displacements, keeping both the products of first-order wavefunction
+   changes and the second-derivative terms, the latter turned into first derivatives of the
+   potential by an acoustic sum rule (their eq. 6; the second-order wavefunction needs an explicit
+   sum over about 120 unoccupied bands); (ii) averaging ground-state densities over thermally
+   sampled supercells (TDEP, ABINIT). The structure factor is the Fourier transform of the
+   averaged density. Relative to the rigid model, charge moves into the bonds and out of the
+   cores. Hoser & Madsen's review (IUCrJ 12, 421, 2025) does not mention deforming atoms.
 3. Auxiliary-basis response for nuclear perturbations exists only as a speed-up: RI-J Hessians
    (Deglmann, May, Furche, Ahlrichs, CPL 384, 103, 2004 — reference confirmed), RIJCOSX Hessians
    (Bykov et al. 2015), auxiliary density perturbation theory (Flores-Moreno & Köster 2008;
@@ -134,6 +143,42 @@ DFT densities, stage 1 serves.
    on urea: the same physics, so the structure factors should agree to second order.
 4. A `partition_model=` for refinement, with the corrections fitted to the $`s^l`$ Gaussians of
    the SAM paper's form-factor fits.
+
+### Stage 5b — alternative: average the density at fixed points, without atoms
+
+Dylan, 2026-12-02. Diffraction measures the thermally averaged density
+$`\langle\rho(\mathbf r)\rangle`$; the rigid convolution is one approximation to it. Average the
+density at fixed points instead (the molecular integration grid), and take the structure factor as
+the grid sum of $`\langle\rho(\mathbf r_g)\rangle\,e^{i\mathbf k\cdot\mathbf r_g}`$: no atomic
+form factor, the phases those of the grid points. This is what Nery et al. do for silicon.
+
+What decides how to do it:
+
+1. **The first-order response alone averages to zero** ($`\langle\mathbf u\rangle = 0`$ in harmonic
+   motion). To second order,
+
+   $`\langle\rho(\mathbf r)\rangle \approx \rho_0(\mathbf r) + \tfrac12\sum_{AB}\langle\mathbf u_A\mathbf u_B^{\rm T}\rangle : \partial^2\rho(\mathbf r)/\partial\mathbf R_A\partial\mathbf R_B`$,
+
+   so second derivatives of the density are needed (second-order CPHF, or finite differences of
+   first-order responses), and so are the correlations $`\langle\mathbf u_A\mathbf u_B^{\rm T}\rangle`$
+   between atoms, which ADPs do not give: they come from the mode model (`tc-tls`, the mode fitting).
+2. **A pure expansion is poor at a hydrogen atom.** Its density changes over about 0.25 Å near the
+   nucleus and its rms displacement is about 0.15 Å, so second order leaves errors of order 10%;
+   in reciprocal space $`k^2U`$ for H reaches about 4 at $`\sin\theta/\lambda = 1`$ Å$`^{-1}`$. The rigid
+   convolution is exact for the rigid part of the motion (it sums all orders of it).
+3. **So use a hybrid:** the rigid convolution with any partition, plus a correction density for the
+   deformation ($`\mathbf d_A - \mathbf m_A`$, smooth and in the bonding region), averaged on the grid
+   and Fourier transformed with the grid phases. To second order the total does not depend on the
+   partition: the partition only decides how much is handled exactly by the convolution. The
+   rigid-atom error of the TFVC paper measures the size of the correction: about 1% of the response
+   for heavy atoms, 30–50% for hydrogen atoms (square root of $`\varepsilon_A`$).
+4. **Hydrogen only, cheaply.** The heavy atoms are nearly rigid, so only the hydrogen atoms need
+   the correction. Each needs its three coordinates (one stretch, two bends): the vibrational stencil
+   runs of the TFVC paper (`~/tonto-runs/2026-11-30_gradient_test/vib/`) displace each hydrogen in
+   exactly these directions. If they write their densities, finite differences give
+   $`\partial^2\rho`$ along each hydrogen's own coordinates without new code.
+5. **The non-perturbative check**, as Nery et al.'s second method and `tc-tls` §6: average SCF
+   densities over displacements sampled from the mode model, and compare with the expansion.
 
 ### Stage 6 — force-field and optical outputs
 
