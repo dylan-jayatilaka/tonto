@@ -367,15 +367,15 @@ contains
       self :: INOUT
       kind :: STR, IN
 
-   ENSURE(kind.is_one_of(["becke            ","treutler_ahlrichs","mura_knowles     ","sg-0             ","sg-1             ","sg-2             ","sg-3             "]),"unknown grid kind")
+   ENSURE(kind.is_one_of(["becke            ","treutler_ahlrichs","mura_knowles     ","sg-0             ","sg-1             ","sg-2             ","sg-3             ","nosphera2-low    ","nosphera2-normal ","nosphera2-high   ","nosphera2-max    "]),"unknown grid kind")
 
       .kind = kind
 
       .kind.to_lower_case
 
-      ! The SG kinds are whole recipes: their own radial grid and pruning
-      ! for each element, and no atomic scale factor.
-      if (.is_SG_kind) then
+      ! The SG and NoSpherA2 kinds are whole recipes: their own radial
+      ! grid and pruning for each element, and no atomic scale factor.
+      if (.is_per_element_kind) then
          .pruning_scheme = .kind
          .scale_atomic_grids = FALSE
          .reduce_H_angular_grid = FALSE
@@ -568,7 +568,7 @@ contains
    ! manually changed ...
       self :: INOUT
 
-   ENSURE(.kind.is_one_of(["becke            ","treutler_ahlrichs","mura_knowles     ","sg-0             ","sg-1             ","sg-2             ","sg-3             "]),"unknown grid kind")
+   ENSURE(.kind.is_one_of(["becke            ","treutler_ahlrichs","mura_knowles     ","sg-0             ","sg-1             ","sg-2             ","sg-3             ","nosphera2-low    ","nosphera2-normal ","nosphera2-high   ","nosphera2-max    "]),"unknown grid kind")
 
       fac :: REAL
 
@@ -1281,9 +1281,9 @@ contains
 
       p,n :: INT
 
-      ! One per row, or one per element for the SG kinds
+      ! One per row, or one per element for the SG and NoSpherA2 kinds
       n = 7
-      if (.is_SG_kind) n = 103
+      if (.is_per_element_kind) n = 103
 
       .radial_grid.create(n)
 
@@ -1308,9 +1308,16 @@ contains
 
       nr :: INT
       scheme :: STR
-      length :: REAL
+      length,r_in,h,r_out :: REAL
 
       nr = .no_of_radial_pts(p)
+
+      ! The NoSpherA2 kinds: "p" is the atomic number
+      if (.is_NSA2_kind) then
+         .NSA2_radial_params(p,r_in,h,r_out,nr)
+         BECKE_GRID::set_LMG_radial_grid(radial,nr,r_in,h)
+         return
+      end
 
       select case (.kind)
       case ("becke            "); BECKE_GRID::set_B_radial_grid(radial,nr)
@@ -1331,13 +1338,13 @@ contains
 
    period_of(a) result (res) :: PURE
    ! The index of atom "a"'s radial grid in .radial_grid: its
-   ! periodic-table row, or its atomic number for the SG kinds, which
-   ! have one radial grid per element.
+   ! periodic-table row, or its atomic number for the SG and NoSpherA2
+   ! kinds, which have one radial grid per element.
       self :: IN
       a   :: INT, IN
       res :: INT
-      if (.is_SG_kind) then; res = .atom(a).atomic_number
-      else;                  res = period(.atom(a).atomic_number)
+      if (.is_per_element_kind) then; res = .atom(a).atomic_number
+      else;                           res = period(.atom(a).atomic_number)
       end
    end
 
@@ -1347,6 +1354,268 @@ contains
       self :: IN
       res :: BIN
       res = .kind=="sg-0" OR .kind=="sg-1" OR .kind=="sg-2" OR .kind=="sg-3"
+   end
+
+   is_NSA2_kind result (res) :: pure
+   ! Whether the grid is one of the form-factor grids of NoSpherA2
+   ! release v1.1.0, "nosphera2-low" to "nosphera2-max", the "Integr.
+   ! Accuracy" choices of Olex2. See docs/TASK_ON_NOSPHERA2_GRID.md.
+      self :: IN
+      res :: BIN
+      res = .kind=="nosphera2-low" OR .kind=="nosphera2-normal" OR &
+            .kind=="nosphera2-high" OR .kind=="nosphera2-max"
+   end
+
+   is_per_element_kind result (res) :: pure
+   ! Whether the grid kind has its own radial grid and pruning for each
+   ! element: the SG and the NoSpherA2 kinds.
+      self :: IN
+      res :: BIN
+      res = .is_SG_kind OR .is_NSA2_kind
+   end
+
+   NSA2_level result (res) :: pure
+   ! NoSpherA2's accuracy level ("-acc") of the grid kind: 1 for
+   ! "nosphera2-low", 2 for "normal", 3 for "high", 4 for "max".
+      self :: IN
+      res :: INT
+      select case (.kind)
+      case ("nosphera2-low   "); res = 1
+      case ("nosphera2-normal"); res = 2
+      case ("nosphera2-high  "); res = 3
+      case default;              res = 4
+      end
+   end
+
+   NSA2_settings(Z,l_max,eps,n_low,n_high) :: pure
+   ! NoSpherA2's radial error "eps" and its smallest and largest Lebedev
+   ! sizes "n_low" and "n_high" for element "Z", whose basis has largest
+   ! angular momentum "l_max", at the accuracy level of the grid kind.
+   ! Hydrogen has its own row, and a basis with f functions or higher
+   ! takes the larger angular grids.
+      self :: IN
+      Z,l_max :: INT, IN
+      eps :: REAL, OUT
+      n_low,n_high :: INT, OUT
+
+      hi :: BIN
+
+      hi = l_max>=3
+
+      if (Z==1) then
+         select case (.NSA2_level)
+         case (1); eps = 1.0d-5;  n_low = merge( 38, 26,hi); n_high = merge( 110,  86,hi)
+         case (2); eps = 1.0d-6;  n_low = merge(110, 86,hi); n_high = merge( 230, 194,hi)
+         case (3); eps = 1.0d-11; n_low = merge(302,230,hi); n_high = merge( 434, 302,hi)
+         case default
+                   eps = 1.0d-15; n_low = merge(590,302,hi); n_high = merge(1454, 974,hi)
+         end
+      else
+         select case (.NSA2_level)
+         case (1); eps = 1.0d-4;  n_low = merge( 50, 38,hi); n_high = merge( 146, 110,hi)
+         case (2); eps = 1.0d-5;  n_low = merge(146,110,hi); n_high = merge( 266, 230,hi)
+         case (3); eps = 1.0d-10; n_low = merge(350,266,hi); n_high = merge( 590, 350,hi)
+         case default
+                   eps = 1.0d-20; n_low = merge(770,350,hi); n_high = merge(1730,1202,hi)
+         end
+      end
+
+   end
+
+   NSA2_basis_info(Z,alpha_max,alpha_min,l_max) :: PURE
+   ! For element "Z", from the basis of the first atom with that atomic
+   ! number: the largest exponent "alpha_max", the smallest exponent of
+   ! each l in "alpha_min(l+1)" (zero for an l with no shell), and the
+   ! largest l, "l_max". "alpha_max" is zero if no atom has number "Z".
+      self :: IN
+      Z :: INT, IN
+      alpha_max :: REAL, OUT
+      alpha_min :: VEC{REAL}(8), OUT
+      l_max :: INT, OUT
+
+      a,s,l :: INT
+      e :: REAL
+
+      alpha_max = ZERO
+      alpha_min = ZERO
+      l_max = 0
+
+      do a = 1,.atom.dim
+
+         if (.atom(a).atomic_number/=Z) cycle
+         if (.atom(a).basis.deallocated) cycle
+
+         do s = 1,.atom(a).basis.n_shell
+            l = .atom(a).basis.shell(s).l
+   ENSURE(l<=7,"l above 7 in the basis")
+            l_max = max(l_max,l)
+            e = maxval(.atom(a).basis.shell(s).exponent)
+            alpha_max = max(alpha_max,e)
+            e = minval(.atom(a).basis.shell(s).exponent)
+            if (alpha_min(l+1)==ZERO) then; alpha_min(l+1) = e
+            else;                           alpha_min(l+1) = min(alpha_min(l+1),e)
+            end
+         end
+
+         exit
+
+      end
+
+   end
+
+   NSA2_radial_params(Z,r_in,h,r_out,n) :: PURE
+   ! The Lindh-Malmqvist-Gagliardi radial grid of NoSpherA2 for element
+   ! "Z": the inner radius "r_in", the step "h", the outer radius
+   ! "r_out" (bohr) and the number of shells "n", from the exponents of
+   ! the element's basis and the radial error of the grid kind. For an
+   ! element with no atom in the list "n" is 1. See
+   ! docs/TASK_ON_NOSPHERA2_GRID.md and R. Lindh, P.-A. Malmqvist and
+   ! L. Gagliardi, Theor. Chem. Acc. 106, 178 (2001).
+      self :: IN
+      Z :: INT, IN
+      r_in,h,r_out :: REAL, OUT
+      n :: INT, OUT
+
+      alpha_min :: VEC{REAL}(8)
+      alpha_max,eps,guess,c :: REAL
+      l,l_max,n_low,n_high :: INT
+
+      .NSA2_basis_info(Z,alpha_max,alpha_min,l_max)
+
+      ! An element not in the molecule: a placeholder
+      if (alpha_max==ZERO) then
+         r_in = ONE; h = ONE; r_out = ONE; n = 1
+         return
+      end
+
+      .NSA2_settings(Z,l_max,eps,n_low,n_high)
+
+      ! Inner radius from the steepest exponent, doubled as NoSpherA2 does
+      r_in = sqrt(exp(TWO*(1.9d0 - log(ONE/eps))/THREE)/(TWO*alpha_max))
+
+      ! Outer radius and step, over the l of the basis. The search for the
+      ! outer radius starts at four Bragg-Slater radii, taken in angstrom
+      ! as a number of bohr, as in NoSpherA2.
+      guess = FOUR*bragg_slater_radius(Z)
+      r_out = ZERO
+      h = huge(ONE)
+      do l = 0,l_max
+         if (alpha_min(l+1)<=ZERO) cycle
+         r_out = max(r_out,BECKE_GRID::LMG_r_outer(eps,alpha_min(l+1),l,guess))
+         h     = min(h,BECKE_GRID::LMG_h(eps,l,0.1d0*(r_out-r_in)))
+      end
+
+      ! Number of shells
+      c = r_in/(exp(h)-ONE)
+      n = int(log(ONE+r_out/c)/h)
+
+   end
+
+   LMG_r_outer(eps,alpha,l,guess) result (res) :: selfless, private, PURE
+   ! The radius beyond which a gaussian of exponent "alpha" and angular
+   ! momentum "l" falls below "eps": the root of
+   !    Gamma(l+3/2) (alpha r^2)^(l+1/2) exp(-alpha r^2) = eps ,
+   ! by NoSpherA2's step search from "guess", so that the same root is
+   ! found.
+      eps,alpha,guess :: REAL, IN
+      l :: INT, IN
+      res :: REAL
+
+      r,r_old,step,f,g,sgn,sgn_old :: REAL
+      k :: INT
+
+      ! Gamma(l+3/2)
+      g = sqrt(PI)
+      do k = 0,l
+         g = g*(k+HALF)
+      end
+
+      r = guess
+      r_old = 1.0d50
+      step = HALF
+      sgn = ONE
+      do while (abs(r_old-r)>1.0d-20)
+         f = g*(alpha*r*r)**(l+HALF)*exp(-alpha*r*r)
+         sgn_old = sgn
+         if (f>eps) then; sgn =  ONE
+         else;            sgn = -ONE
+         end
+         if (r<ZERO) sgn = ONE
+         if (sgn/=sgn_old) step = 0.1d0*step
+         r_old = r
+         r = r + sgn*step
+      end
+
+      res = r
+
+   end
+
+   LMG_h(eps,l,guess) result (res) :: selfless, private, PURE
+   ! The radial step for angular momentum "l" at error "eps": the root
+   ! of
+   !    Gamma(3/2)/Gamma(l+3/2) (pi/h)^l (4 pi sqrt(2)/h) exp(-pi^2/(2h)) = eps ,
+   ! by NoSpherA2's step search from "guess".
+      eps,guess :: REAL, IN
+      l :: INT, IN
+      res :: REAL
+
+      h,h_old,step,f,cm,sgn,sgn_old :: REAL
+      k :: INT
+
+      ! Gamma(3/2)/Gamma(l+3/2)
+      cm = ONE
+      do k = 1,l
+         cm = cm/(k+HALF)
+      end
+
+      h = guess
+      h_old = TWO*h
+      step = 0.1d0*guess
+      sgn = -ONE
+      do while (abs(h_old-h)>1.0d-20)
+         sgn_old = sgn
+         if (h<=ZERO) then
+            sgn = ONE
+         else
+            f = cm*(PI/h)**l*(FOUR*PI*sqrt(TWO)/h)*exp(-PI*PI/(TWO*h))
+            if (f>eps) then; sgn = -ONE
+            else;            sgn =  ONE
+            end
+         end
+         if (sgn/=sgn_old) step = 0.1d0*step
+         h_old = h
+         h = h + sgn*step
+      end
+
+      res = h
+
+   end
+
+   set_LMG_radial_grid(radial_grid,nr,r_in,h) :: selfless, private, leaky, PURE
+   ! Set "radial_grid" to the "nr"-shell logarithmic grid of Lindh,
+   ! Malmqvist and Gagliardi with inner radius "r_in" and step "h":
+   !    r_i = c (exp(i h) - 1),   dr_i = (r_i + c) h,   c = r_in/(exp(h) - 1) .
+   ! The weight is for an integral over r; 4 pi r^2 is applied when the
+   ! atom grid is made.
+      radial_grid :: QUADRATURE, INOUT
+      nr :: INT, IN
+      r_in,h :: REAL, IN
+
+      i :: INT
+      c,t :: REAL
+
+      c = r_in/(exp(h)-ONE)
+
+      radial_grid.set_n_pts(nr)
+      radial_grid.set_kind("open_extended_trapezoid")
+      radial_grid.set_quadrature_points ! leaky here: allocates pts and wts
+
+      do i = 1,nr
+         t = exp(i*h)
+         radial_grid.pts(i) = c*(t-ONE)
+         radial_grid.wts(i) = c*t*h
+      end
+
    end
 
    n_radial_pts_for_atom(a) result (res) :: PURE
@@ -1400,14 +1669,17 @@ contains
    no_of_radial_pts(p) result (res) :: PURE
    ! Return the number of radial points in the grid for an atom in period "p" of
    ! the periodic table: .n_radial_pts and, for that period,
-   ! .n_extra_radial_pts more. For the SG kinds "p" is the atomic number.
+   ! .n_extra_radial_pts more. For the SG and NoSpherA2 kinds "p" is the
+   ! atomic number.
       self :: IN
       p   :: INT, IN
       res :: INT
       scheme :: STR
-      length :: REAL
+      length,r_in,h,r_out :: REAL
       if (.is_SG_kind) then
          BECKE_GRID::SG_radial_scheme(.kind,p,scheme,res,length)
+      else if (.is_NSA2_kind) then
+         .NSA2_radial_params(p,r_in,h,r_out,res)
       else
          res = .n_radial_pts + .n_extra_radial_pts(p)
       end
@@ -1963,8 +2235,10 @@ contains
 
          r = s*.radial_grid(p).pts(i)
 
-         ! Eliminate later points in the list
-         if (r>r_max) exit
+         ! Eliminate later points in the list. The NoSpherA2 kinds keep
+         ! every shell, as NoSpherA2 does: their outer radius already
+         ! comes from the basis.
+         if (r>r_max AND NOT .is_NSA2_kind) exit
 
          ! Set default lebedev grid
          .apply_pruning_scheme(lebedev_grid,p,i,nr,r,Z=.atom(a).atomic_number)
@@ -1999,7 +2273,7 @@ contains
       lebedev_grid = .lebedev_grid
 
       ! Reset lebedev grid for H atoms
-      if (.reduce_H_angular_grid AND p==1 AND NOT .is_SG_kind) lebedev_grid = .lebedev_H_grid
+      if (.reduce_H_angular_grid AND p==1 AND NOT .is_per_element_kind) lebedev_grid = .lebedev_H_grid
 
       select case (pruning_scheme)
       case ("none             ")
@@ -2011,9 +2285,9 @@ contains
       ! -1.54e-05 where treutler_ahlrichs, jayatilaka0 and jayatilaka1 all
       ! landed within ~1.6e-06. See docs/TASK_DFT_STANDARDISATION.md section 6a.
       case ("treutler_ahlrichs")
-         ! For the SG kinds "p" is the atomic number
-         if (.is_SG_kind) then; .apply_pruning_scheme_TA(lebedev_grid,period(p),i,nr)
-         else;                  .apply_pruning_scheme_TA(lebedev_grid,p,i,nr)
+         ! For the SG and NoSpherA2 kinds "p" is the atomic number
+         if (.is_per_element_kind) then; .apply_pruning_scheme_TA(lebedev_grid,period(p),i,nr)
+         else;                           .apply_pruning_scheme_TA(lebedev_grid,p,i,nr)
          end
       case ("adaptive         "); .apply_pruning_scheme_adaptive(lebedev_grid,p,r)
       case ("zones            ")
@@ -2021,7 +2295,36 @@ contains
          else;                 .apply_pruning_scheme_zones(lebedev_grid,p,r,first_Z_of_period(p))
          end
       case ("sg-0","sg-1","sg-2","sg-3"); .apply_pruning_scheme_SG(lebedev_grid,p,i)
+      case ("nosphera2-low","nosphera2-normal","nosphera2-high","nosphera2-max")
+         .apply_pruning_scheme_NSA2(lebedev_grid,p,r)
       end
+
+   end
+
+   apply_pruning_scheme_NSA2(lebedev_grid,Z,r) :: private, leaky, PURE
+   ! Set "lebedev_grid" for the shell at radius "r" (bohr) of element
+   ! "Z" as NoSpherA2 does: inside a fifth of the Bragg-Slater radius
+   ! the number of points rises in proportion to "r", from the smallest
+   ! Lebedev grid of the level to the largest, which is used beyond.
+      self :: IN
+      lebedev_grid :: LEBEDEV@, INOUT
+      Z :: INT, IN
+      r :: REAL, IN
+
+      alpha_min :: VEC{REAL}(8)
+      alpha_max,eps,rb :: REAL
+      l_max,n_low,n_high,n :: INT
+
+      .NSA2_basis_info(Z,alpha_max,alpha_min,l_max)
+      .NSA2_settings(Z,l_max,eps,n_low,n_high)
+
+      rb = BOHR_PER_ANGSTROM*bragg_slater_radius(min(Z,89))/5.0d0
+
+      n = n_high
+      if (r<rb) n = max(int(n_high*(r/rb)),n_low)
+
+      ! set_n_pts takes the smallest Lebedev grid with at least "n" points
+      lebedev_grid.set_n_pts(n)
 
    end
 
