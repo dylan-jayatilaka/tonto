@@ -57,3 +57,13 @@ optional "balanced" grids with a Treutler–Ahlrichs radial grid), so comparison
    `kind= nosphera2-normal`, on a test branch that adds `write_atom_form_factors`.
 
 ## Log
+- 2026-12-07: implemented (commit f2a4908c); release build clean. Check on urea, def2-TZVP, Normal:
+  Tonto's points per atom equal those of a Python transcription of NoSpherA2 v1.1.0
+  (`~/tonto-runs/2026-12-07_nosphera2_grid/nsa2_grid_ref.py`): H 4606 (29 shells), C 7988, N 7928,
+  O 7868 (40 shells). Partition as NoSpherA2's: Becke, Becke size adjustment, three iterations.
+- 2026-12-07: the paper's per-atom form-factor test (20 jobs, test branch `nosphera2-grid-test` =
+  this branch plus `write_atom_form_factors`), against `extreme`, TFVC($`\rho`$,4) and TFVC($`\phi`$,4):
+  non-hydrogen $`\delta_f`$ 0.10–1.16 % (medium 0.04–0.31), largest change for $`d \ge 0.5`$ Å
+  0.002–0.020 (medium 0.001–0.006), for $`d \ge 0.34`$ Å 0.013–0.096 (medium 0.008–0.061);
+  hydrogen about as medium (largest change 0.051 against 0.050). So with about 1.4 times the points
+  of `medium`, Normal is three to four times worse for C, N and O. In the paper's Tables 1 and 3.
