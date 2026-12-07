@@ -67,3 +67,8 @@ optional "balanced" grids with a Treutler–Ahlrichs radial grid), so comparison
   0.002–0.020 (medium 0.001–0.006), for $`d \ge 0.34`$ Å 0.013–0.096 (medium 0.008–0.061);
   hydrogen about as medium (largest change 0.051 against 0.050). So with about 1.4 times the points
   of `medium`, Normal is three to four times worse for C, N and O. In the paper's Tables 1 and 3.
+- 2026-12-07: High (`nosphera2-high`): Tonto's points on urea equal the reference (H 18972, 72 shells;
+  C 39458, N 39218, O 39724, 91–92 shells). Form-factor test: non-hydrogen $`\delta_f`$ 0.00–0.05 %
+  (Tonto `high` 0.01–0.08), largest change for $`d \ge 0.34`$ Å 0.001–0.006 (`high` 0.002–0.019);
+  hydrogen the same as `high` (largest 0.025). With 3–5 times the points of `high`. In the paper's
+  Tables 1 and 3 as NSA2-high.
