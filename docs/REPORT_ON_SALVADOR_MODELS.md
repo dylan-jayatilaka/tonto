@@ -456,7 +456,7 @@ fraction of the response the data sample are also given.
 | `put_tfvc_wall_scans` | for every bonded pair $`A`$–$`B`$, $`\varepsilon`$, $`\varepsilon^{\mathrm{own}}`$ and the population change $`dN/dR`$ against the position of the wall between them, for wall sharpness 1 to 4, with $`\mathbf e`$ along the bond; the Hirshfeld atom for comparison. Each pair and sharpness writes `wall_scan_A_B_n.gnu` and `plot_wall_scan_A_B_n.gnu`; `gnuplot plot_wall_scan_A_B_n.gnu` draws it |
 | `put_tfvc_wall_scans_xh` | the same, for the X–H bonds only |
 | `put_tfvc_wall_scans_polar_h` | the same, for a hydrogen moving towards its own N or O atom only |
-| `put_tfvc_atom_nonrigidity` | for every atom, $`\varepsilon`$ along and perpendicular to each bond and weighted by the atom's ADP, with the own and neighbour parts, for the TFVC atoms with walls at the density minima, the potential minima, the promolecule minima and the equal-density points, each at sharpness 1, 2 and 4, and for the Hirshfeld atom. Six SCFs per atom serve every model |
+| `put_tfvc_atom_nonrigidity` | for every atom, $`\varepsilon`$ along and perpendicular to each bond and weighted by the atom's ADP, with the own and neighbour parts, for the TFVC atoms with walls at the density minima, the potential minima, the promolecule minima and the equal-density points, each at sharpness 1, 2 and 4, for the Hirshfeld atom, and for the MBIS atom ([REPORT_ON_MBIS_ATOMS.md](REPORT_ON_MBIS_ATOMS.md)). Six SCFs per atom serve every model |
 | `put_tfvc_atom_nonrigidity_h` | the same, moving the hydrogen atoms only |
 
 ## 8. What is not done

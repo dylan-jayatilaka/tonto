@@ -3401,6 +3401,8 @@ contains
    make_stockholder_atom_weight(grid,a,pts) :: PURE
    ! Make the "grid" of stockholder weight function values for the
    ! atom with index "a" on supplied points "pts".
+   ! * For partition_model= oc-mbis the pro-atoms are the MBIS ones,
+   !   once make_MBIS_proatoms has made them.
    ! * If .use_interpolators is TRUE then interpolators are used.
    ! * If .use_interpolators is FALSE then interpolators could still
    !   be used if explicitly set for each atom (however the
@@ -3419,6 +3421,10 @@ contains
          ! Avoid this case if possible
          grid = ONE
 
+      else if (.uses_MBIS_proatoms) then
+
+         .make_MBIS_atom_weight(grid,a,pts)
+
       else
 
          ! Get weights
@@ -3431,6 +3437,310 @@ contains
          end
 
       end
+
+   end
+
+   make_MBIS_proatoms(n_iter,change) :: leaky
+   ! Fit the minimal-basis iterative stockholder (MBIS) pro-atoms to the
+   ! restricted density, on the molecular grid (Verstraelen et al., J.
+   ! Chem. Theory Comput. 12, 3894 (2016)). An atom has one shell for
+   ! each principal quantum number of its occupied orbitals. A shell is
+   ! the density N exp(-r/s)/(8 pi s^3), r the distance from the nucleus,
+   ! with population N and width s, kept in the atom's .MBIS_population
+   ! and .MBIS_width. With w the share of a shell in the sum of all the
+   ! shells at a point, N = int rho w and s = int rho w r/(3N) are
+   ! iterated until no population changes by more than 10^-8. If the
+   ! atoms have shells already the fit starts from them. If present,
+   ! "n_iter" is the number of iterations made and "change" the last
+   ! largest change of a population.
+      self :: INOUT
+      n_iter :: INT, optional, OUT
+      change :: REAL, optional, OUT
+
+   ENSURE(.atom.allocated,"no atoms")
+   ENSURE(.density_mx.is_allocated_with_genre("r "),"needs a restricted density")
+
+      pt,dist,shell :: MAT{REAL}@
+      wt,rho,rho0 :: VEC{REAL}@
+      pop,wid :: VEC{REAL}@
+      atom_of :: VEC{INT}@
+      rc :: VEC{REAL}(3)
+      pop_new,wid_new,diff,decay,tol :: REAL
+      n_g,n_sh,n_s,a,i,q,g,iter,max_iter :: INT
+
+      tol = TOL(8)
+      max_iter = 20000
+
+      ! The density times the grid weights, on the molecular grid
+      .set_up_becke_grid
+      .becke_grid.make_grid(pt,wt)
+      n_g = pt.dim1
+      rho.create(n_g)
+      .make_ED_grid_r(rho,pt)
+      rho = rho*wt
+
+      ! The distance of every point from every nucleus
+      dist.create(n_g,.atom.dim)
+      do a = 1,.atom.dim
+         rc = .atom(a).position
+         dist(:,a) = sqrt((pt(:,1)-rc(1))**2 + (pt(:,2)-rc(2))**2 + (pt(:,3)-rc(3))**2)
+      end
+
+      ! Starting shells where an atom has none: the electrons shared
+      ! equally, the inverse widths from 2Z to 2 in equal ratios
+      n_sh = 0
+      do a = 1,.atom.dim
+         n_s = .n_MBIS_shells(a)
+         if (.atom(a).MBIS_population.allocated) then
+            if (.atom(a).MBIS_population.dim/=n_s) then
+               .atom(a).MBIS_population.destroy
+               .atom(a).MBIS_width.destroy
+            end
+         end
+         if (.atom(a).MBIS_population.deallocated) then
+            .atom(a).MBIS_population.create(n_s)
+            .atom(a).MBIS_width.create(n_s)
+            .atom(a).MBIS_population = (ONE*.atom(a).atomic_number)/n_s
+            decay = ONE
+            if (n_s>1) decay = (ONE*.atom(a).atomic_number)**(ONE/(n_s-1))
+            do i = 1,n_s
+               .atom(a).MBIS_width(i) = decay**(i-1)/(TWO*.atom(a).atomic_number)
+            end
+         end
+         n_sh = n_sh + n_s
+      end
+      pop.create(n_sh);  wid.create(n_sh);  atom_of.create(n_sh)
+      q = 0
+      do a = 1,.atom.dim
+         do i = 1,.atom(a).MBIS_population.dim
+            q = q + 1
+            pop(q) = .atom(a).MBIS_population(i)
+            wid(q) = .atom(a).MBIS_width(i)
+            atom_of(q) = a
+         end
+      end
+
+      ! Iterate the populations and widths
+      shell.create(n_g,n_sh)
+      rho0.create(n_g)
+      diff = ZERO
+      do iter = 1,max_iter
+
+         ! The shells and their sum
+         rho0 = ZERO
+         do q = 1,n_sh
+            shell(:,q) = pop(q)/(EIGHT*PI*wid(q)**3) * exp(-dist(:,atom_of(q))/wid(q))
+            rho0 = rho0 + shell(:,q)
+         end
+
+         ! The density shared among the shells
+         do g = 1,n_g
+            if (rho0(g)>tiny(ONE)) then; rho0(g) = rho(g)/rho0(g)
+            else;                        rho0(g) = ZERO
+            end
+         end
+         diff = ZERO
+         do q = 1,n_sh
+            pop_new = sum(rho0*shell(:,q))
+            wid_new = wid(q)
+            if (pop_new>tiny(ONE)) wid_new = sum(rho0*shell(:,q)*dist(:,atom_of(q)))/(THREE*pop_new)
+            diff = max(diff,abs(pop_new-pop(q)))
+            pop(q) = pop_new
+            wid(q) = wid_new
+         end
+
+         if (diff<tol) exit
+
+      end
+      DIE_IF(diff>=tol,"the MBIS pro-atoms did not converge")
+
+      ! Keep the shells on the atoms
+      q = 0
+      do a = 1,.atom.dim
+         do i = 1,.atom(a).MBIS_population.dim
+            q = q + 1
+            .atom(a).MBIS_population(i) = pop(q)
+            .atom(a).MBIS_width(i) = wid(q)
+         end
+      end
+      if (present(n_iter)) n_iter = iter
+      if (present(change)) change = diff
+
+      rho0.destroy
+      shell.destroy
+      atom_of.destroy;  wid.destroy;  pop.destroy
+      dist.destroy
+      rho.destroy
+      wt.destroy
+      pt.destroy
+
+   end
+
+   uses_MBIS_proatoms result (res) :: PURE
+   ! Return TRUE if the stockholder weights are to be made from the MBIS
+   ! pro-atoms: for partition_model= oc-mbis, once the pro-atoms exist.
+      self :: IN
+      res :: BIN
+
+      res = FALSE
+      if (.crystal.deallocated) return
+      if (.crystal.xray_data.deallocated) return
+      if (.crystal.xray_data.partition_model/="oc-mbis") return
+      res = .atom(1).MBIS_population.allocated
+
+   end
+
+   n_MBIS_shells(a) result (res) :: PURE
+   ! Return the number of MBIS shells of atom "a": the number of
+   ! principal quantum numbers its neutral free atom occupies.
+      self :: IN
+      a :: INT, IN
+      res :: INT
+
+      z :: INT
+
+      z = .atom(a).atomic_number
+      if      (z<= 2) then; res = 1
+      else if (z<=10) then; res = 2
+      else if (z<=18) then; res = 3
+      else if (z<=36) then; res = 4
+      else if (z<=54) then; res = 5
+      else if (z<=86) then; res = 6
+      else;                 res = 7
+      end
+
+   end
+
+   add_MBIS_proatom(grid,c,pts) :: PURE
+   ! Add to "grid" the MBIS pro-atom of atom "c" at the points "pts": the
+   ! sum of its shells, centred on its present position.
+      self :: IN
+      grid :: VEC{REAL}, INOUT
+      c    :: INT, IN
+      pts  :: MAT{REAL}, IN
+
+   ENSURE(.atom(c).MBIS_population.allocated,"no MBIS pro-atoms: make_MBIS_proatoms first")
+   ENSURE(grid.dim==pts.dim1,"incompatible dim1, grid & pts")
+
+      dist :: VEC{REAL}@
+      rc :: VEC{REAL}(3)
+      wid :: REAL
+      i :: INT
+
+      rc = .atom(c).position
+      dist.create(grid.dim)
+      dist = sqrt((pts(:,1)-rc(1))**2 + (pts(:,2)-rc(2))**2 + (pts(:,3)-rc(3))**2)
+      do i = 1,.atom(c).MBIS_population.dim
+         wid  = .atom(c).MBIS_width(i)
+         grid = grid + .atom(c).MBIS_population(i)/(EIGHT*PI*wid**3) * exp(-dist/wid)
+      end
+      dist.destroy
+
+   end
+
+   make_MBIS_atom_weight(grid,a,pts) :: PURE
+   ! Make the "grid" of MBIS stockholder weights of the atom with index
+   ! "a" at the points "pts": its pro-atom over the sum of all the
+   ! pro-atoms of make_MBIS_proatoms, each centred on the present
+   ! position of its atom.
+      self :: IN
+      grid :: VEC{REAL}, OUT
+      a    :: INT, IN
+      pts  :: MAT{REAL}, IN
+
+   ENSURE(.atom.allocated,"no atoms")
+   ENSURE(grid.dim==pts.dim1,"incompatible dim1, grid & pts")
+
+      rho_a :: VEC{REAL}@
+      c,i :: INT
+
+      ! The pro-atom of "a", and the sum of all of them in "grid"
+      rho_a.create(grid.dim)
+      rho_a = ZERO
+      .add_MBIS_proatom(rho_a,a,pts)
+      grid = rho_a
+      do c = 1,.atom.dim
+         if (c==a) cycle
+         .add_MBIS_proatom(grid,c,pts)
+      end
+
+      ! The weight
+      do i = 1,grid.dim
+         if (grid(i)>tiny(ONE)) then; grid(i) = rho_a(i)/grid(i)
+         else;                        grid(i) = ZERO
+         end
+      end
+      rho_a.destroy
+
+   end
+
+   put_MBIS_proatoms :: leaky
+   ! Fit the MBIS pro-atoms to the restricted density and put, for each
+   ! atom, its MBIS charge and the population and width of each of its
+   ! shells.
+      self :: INOUT
+
+      table :: VEC{TABLE_COLUMN}@
+      ids :: VEC{STR}@
+      charge :: VEC{REAL}@
+      pop,wid :: MAT{REAL}@
+      diff,total :: REAL
+      n_iter,n_max,a,i :: INT
+
+      .make_MBIS_proatoms(n_iter,diff)
+
+      ! Collect the shells
+      n_max = 0
+      do a = 1,.atom.dim
+         n_max = max(n_max,.atom(a).MBIS_population.dim)
+      end
+      ids.create(.atom.dim)
+      charge.create(.atom.dim)
+      pop.create(.atom.dim,n_max);  pop = ZERO
+      wid.create(.atom.dim,n_max);  wid = ZERO
+      do a = 1,.atom.dim
+         ids(a) = .atom(a).label
+         charge(a) = .atom(a).atomic_number - sum(.atom(a).MBIS_population)
+         do i = 1,.atom(a).MBIS_population.dim
+            pop(a,i) = .atom(a).MBIS_population(i)
+            wid(a,i) = .atom(a).MBIS_width(i)
+         end
+      end
+
+      stdout.flush
+      stdout.text("==========")
+      stdout.text("MBIS atoms")
+      stdout.text("==========")
+      stdout.flush
+      stdout.text(". Minimal-basis iterative stockholder pro-atoms fitted to the density.")
+      stdout.text(". A shell is N exp(-r/s)/(8 pi s^3), with population N and width s (bohr).")
+      stdout.text(". Shells that an atom does not have are put as zero.")
+      stdout.flush
+      total = sum(pop)
+      stdout.show("No. of iterations           =",n_iter)
+      stdout.show("Last change of a population =",diff)
+      stdout.show("Sum of the populations      =",total)
+      stdout.flush
+
+      table.create(2+2*n_max)
+      table(1).set_heading("ID")
+      table(1).set_values(ids)
+      table(2).set_heading("Charge")
+      table(2).set_values(charge)
+      do i = 1,n_max
+         table(1+2*i).set_heading("N")
+         table(1+2*i).set_subhead("shell "//trim(i.to_str))
+         table(1+2*i).set_values(pop(:,i))
+         table(2+2*i).set_heading("s")
+         table(2+2*i).set_subhead("shell "//trim(i.to_str))
+         table(2+2*i).set_values(wid(:,i))
+      end
+      table.put
+
+      table.destroy
+      wid.destroy;  pop.destroy
+      charge.destroy
+      ids.destroy
 
    end
 
@@ -3688,10 +3998,12 @@ contains
    ENSURE(.atom.has_interpolators_any_kind,"missing atomic interpolators")
    ENSURE(grid.dim==pts.dim1,"incompatible dim1, grid & pts")
 
-      if (.n_atom>1) then
-         .make_stockholder_atom_weight_int(grid,a,pts,overlapping_atom)
-      else
+      if (.n_atom==1) then
          grid = ONE
+      else if (.uses_MBIS_proatoms) then
+         .make_MBIS_atom_weight(grid,a,pts)
+      else
+         .make_stockholder_atom_weight_int(grid,a,pts,overlapping_atom)
       end
 
    end
@@ -5926,6 +6238,11 @@ contains
       case("oc-g-salvador "); .make_gSalvador_atom_FFs(ff)
       case("oc-hirshfeld  "); .make_Hirshfeld_atom_FFs(ff)
       case("oc-exphar     "); .make_Hirshfeld_atom_FFs(ff)
+      case("oc-mbis       ")
+         ! The pro-atoms fitted to the present density first
+         .make_r_density_mx
+         .make_MBIS_proatoms
+         .make_Hirshfeld_atom_FFs(ff)
       case("oc-sph-exphar "); .make_sph_HA_atom_FFs(ff)
       case("oc-ri         "); .make_Hirshfeld_atom_FFs(ff)
       case("oc-tfvc       "); .make_Salvador_atom_FFs(ff)
