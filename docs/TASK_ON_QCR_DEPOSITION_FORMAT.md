@@ -87,7 +87,7 @@ periodic deposit may stop at the level its program can reach.
 
 Level 1 and level 3 are required of every deposit. Level 2 is required where a representation exists.
 
-Representations at level 2, named in `_qcr_calculation.representation`:
+Representations at level 2, named in `_qcr_calculation.density_representation`:
 
 | value | content | programs |
 |---|---|---|
@@ -104,7 +104,7 @@ Things to think through before writing these into the report:
   factors of level 1. This is the main reason level 1 is required.
 - **The partition is still stated** (`.partition`): Hirshfeld and TFVC atoms are defined for a periodic
   density as for a molecular one, with the neighbours being the periodic images.
-- **`.surroundings` gets the value `periodic`**, and there are then no surrounding sites.
+- **`.embedding_method` gets the value `periodic`**, and there are then no surrounding sites.
 - **The density matrix in direct space is large and sparse.** Each block is an array in the HDF5 file;
   the list of blocks is a loop in the CIF.
 - **Spin, complex and general kinds carry over**; a periodic orbital is complex in general.
@@ -151,7 +151,7 @@ Each stage ends with something that can be shown. Ask Dylan before every `make` 
 
 - A new writer, `put_QCr_CIF`, producing `<name>.qcr.cif2`: the standard blocks as now, then the CIF2
   block with `_qcr_calculation`, `_qcr_calculation_atom`, `_qcr_basis`, `_qcr_basis_shell`,
-  `_qcr_orbital` (coefficients in the text), `_qcr_grid` (description only), `_qcr_surroundings_site`,
+  `_qcr_orbital` (coefficients in the text), `_qcr_grid` (description only), `_qcr_embedding_site`,
   `_qcr_parameter` and `_qcr_covariance` (in the text: urea has about 40 parameters).
 - A routine that puts orbitals in the fixed form (order, degenerate sets, phase). Test it on urea
   ($`C_{2v}`$: no degeneracy) and on ammonia or benzene (degenerate pairs): two runs from different
@@ -250,3 +250,42 @@ under everyone's feet.
   `QCR_DENSITY_MATRIX_BLOCK`, `QCR_PSEUDOPOTENTIAL`, `QCR_DENSITY_GRID`). Dylan asked for everything needed to
   reproduce the calculation plus useful redundant items. Left of stage 0: the spelling and citation
   checks, Tonto's own function order and signs checked by calculation, and Dylan's review.
+- 2026-12-11: Dylan sent Fňukal, Chalupná and Hušák, Acta Cryst. B82, 569 (2026) (checkCIF-DFT; PDF and
+  supporting files in ~/Dropbox/manuscripts as Fnukal_2026_Acta_Cryst_B_82_p569-84*; renamed from B_26, where "26" in the
+  name should be the volume, 82). Taken into section 8 of the report: checks 13 (items that say the
+  same thing twice), 14 (completeness: valence, voids, space group, disorder) and 15 (geometry against a
+  periodic optimisation, with their thresholds from their Table 4); alerts QCR_120 to QCR_143; the rule
+  for setting thresholds (reference population, percentiles 90/95/99, bootstrap, two control sets); four
+  verdicts including "could not be judged"; a table of numbers per deposit; cheap checks first. Not
+  taken: their threshold values as ours for anything but check 15; a check-15 implementation (it needs
+  CASTEP or Quantum ESPRESSO, outside Tonto; stage 4 would call their program or leave it to checkCIF).
+  For stage 4: the nine X-ray + neutron crystals are our "known right" control set.
+- 2026-12-11 (names): Dylan's review of the names. The category is the head of every name
+  (`_qcr_calculation.total_energy`), which he found helps. Renamed in the report: `.representation` to
+  `.density_representation`; `.method` to `.electronic_structure_method` (his suggestion was
+  `calculation_method`, which repeats the category); DFT items take a `DFT_` prefix; `.relativity` to
+  `.relativistic_method`; `.spin_kind` to `.spinorbital_kind` (he wrote `spinorbital_info`; mine, to be
+  confirmed); `.energy` to `.total_energy` and the parts to `..._energy`; `.partition*` to
+  `.atomic_partition*`; `.surroundings*` to `.embedding_*` and `QCR_SURROUNDINGS_SITE` to
+  `QCR_EMBEDDING_SITE` (the 2026-12-10 log entry above uses the old name). Vectors and tensors are
+  single items (`.electric_dipole` as `[x y z]`, Cartesian ADPs as `_atom_site_aniso.matrix_U_Cartn`);
+  magnetic moments later by the same pattern. Added: role `ghost`; `.basis_name` in the atom loop;
+  section 5.13 for ELMO, Invariom and TAAM with `QCR_LIBRARY`, `.library_entry`, `.library_match`,
+  `_qcr_orbitals.orthogonal`; MBIS and iterative Hirshfeld named among the partitions. fragHAR: one row
+  of `QCR_CALCULATION` per fragment, each with its own total energy, so no array. Section 5.13 is
+  written from memory of those methods and needs checking against their papers and against `cif_rho`.
+- 2026-12-11 (COD count): Dylan wants the number of structures with d <= 0.8 A and no or minimal disorder
+  (every floppy group has one conformation above 2/3 occupancy). COD first. Its rsync, archive, web and
+  SQL services all refused connections on 2026-12-11; Dylan said to try rsync again on 2026-12-12
+  (rsync://www.crystallography.net/cif/ to achari2, 3.4 TB free). CSD itself needs a licence and the
+  Python API, not installed here.
+- 2026-12-11 (later): Dylan: `scf` stays, written `SCF` (CIF data names ignore case, so capitals are for
+  the reader only); check 15 withdrawn and Fňukal et al. cited as a complementary check (too costly),
+  their rule for setting thresholds kept; "Ruth" is P. N. Ruth of XHARPy. Degenerate orbitals: Dylan
+  knows no established scheme and recalled one for degenerate vibrations. What Tonto has (develop and
+  tls-torsions): order by eigenvalue; sign by largest element with a relative tie tolerance, lowest
+  index winning (`VEC{REAL}:canonicalise_sign`, `VEC{CPX}:canonicalise_phase`); the zero rigid-body
+  modes replaced by the rigid-body vectors themselves (`molecule.prop.foo`). No routine rotates a
+  general degenerate set; the comment in `MAT{REAL}` says so. The report's sign rule is now Tonto's,
+  with the tie tolerance; the rule for degenerate sets is new and untested (stage 1 must test it, for
+  example on benzene's e orbitals and on an atom's p shell). `.gives_form_factor` renamed `.used_for_form_factor` (Dylan).

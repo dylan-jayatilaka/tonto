@@ -204,8 +204,10 @@ $`\mathbf{r}`$ are related by
 \mathbf{r} = \mathbf{M}\,\mathbf{x} + \mathbf{t} . \qquad (1)
 ```
 
-The core dictionary gives the ADPs $`U^{ij}`$ on the reciprocal crystal axes only. mmCIF has
-Cartesian ones, `_atom_site_anisotrop.U[1][1]` and so on, and their names are taken here. With
+The core dictionary gives the ADPs $`U^{ij}`$ on the reciprocal crystal axes only, as six items
+or as the one matrix `_atom_site_aniso.matrix_U`. mmCIF has Cartesian ones as six items,
+`_atom_site_anisotrop.U[1][1]` and so on. Here the Cartesian ADPs are one matrix,
+`_atom_site_aniso.matrix_U_Cartn`, a name to be proposed for the core dictionary. With
 $`\mathbf{N}`$ the diagonal matrix of the reciprocal cell lengths, the Cartesian $`\mathbf{U}`$
 is $`\mathbf{M}\mathbf{N}\,\mathbf{U}^{\rm cif}\,\mathbf{N}\mathbf{M}^{\mathrm T}`$.
 
@@ -224,16 +226,16 @@ and every item of sections 5.5 to 5.9 names the calculation it belongs to.
 |---|---|
 | `.id` | key |
 | `.software_id`, `.program_input_id` | the program and its input (section 5.2) |
-| `.representation` | `gaussian-molecular`, `gaussian-periodic`, `density-grid`, `native` (section 5.12) |
-| `.method` | `hf`, `ks-dft`, `mp2`, `ccsd`, `casscf`, `fitted` (a wavefunction fitted to the data), ... |
-| `.functional_name` | the usual name, for example `r2SCAN` |
-| `.functional_components` | list of the libxc identifiers and their weights, which fix the functional exactly |
-| `.exact_exchange_fraction` | R |
-| `.dispersion_correction` | name and parameters, or `none` |
-| `.relativity` | `none`, `x2c`, `dkh2`, `zora`, ... |
+| `.density_representation` | how the density is held: `gaussian-molecular`, `gaussian-periodic`, `density-grid`, `multipole-pseudoatoms`, `native` (sections 5.12, 5.13) |
+| `.electronic_structure_method` | `hf`, `ks-dft`, `mp2`, `ccsd`, `casscf`, `fitted` (a wavefunction fitted to the data), `elmo-library`, `multipole-databank` (section 5.13), ... |
+| `.DFT_functional_name` | the usual name, for example `r2SCAN` |
+| `.DFT_functional_components` | list of the libxc identifiers and their weights, which fix the functional exactly |
+| `.DFT_exact_exchange_fraction` | R |
+| `.DFT_dispersion_correction` | name and parameters, or `none` |
+| `.relativistic_method` | `none`, `x2c`, `dkh2`, `zora`, ... |
 | `.nuclear_model` | `point` or `gaussian` |
-| `.spin_kind` | `restricted`, `restricted-open`, `unrestricted`, `general` |
-| `.number_type` | `real` or `complex` |
+| `.spinorbital_kind` | `restricted`, `restricted-open`, `unrestricted`, `general` |
+| `.orbital_number_type` | `real` or `complex` |
 | `.charge`, `.multiplicity` | of the atoms of the calculation |
 | `.number_of_atoms`, `.number_of_electrons`, `.number_of_alpha_electrons`, `.number_of_beta_electrons` | R |
 | `.number_of_shells`, `.number_of_basis_functions`, `.number_of_orbitals` | R; fewer orbitals than functions means linear dependence was removed |
@@ -241,21 +243,21 @@ and every item of sections 5.5 to 5.9 names the calculation it belongs to.
 | `.density_fitting` | `none`, `ri-j`, `ri-jk`, `cosx`, with the auxiliary basis set by name |
 | `.integral_threshold` | smallest two-electron integral kept |
 | `.initial_guess` | `atomic-densities`, `core`, `previous-cycle`, ... |
-| `.scf_algorithm` | for example `diis`, with level shift or damping as a table |
-| `.scf_energy_tolerance`, `.scf_gradient_tolerance` | the convergence asked for |
-| `.scf_converged`, `.scf_iterations` | R; what was reached |
-| `.scf_final_energy_change`, `.scf_final_gradient` | R |
-| `.energy` | R; total energy, hartree |
-| `.energy_nuclear_repulsion`, `.energy_kinetic`, `.energy_exchange_correlation`, `.energy_surroundings` | R |
+| `.SCF_algorithm` | for example `diis`, with level shift or damping as a table |
+| `.SCF_energy_tolerance`, `.SCF_gradient_tolerance` | the convergence asked for |
+| `.SCF_converged`, `.SCF_iterations` | R; what was reached |
+| `.SCF_final_energy_change`, `.SCF_final_gradient` | R |
+| `.total_energy` | R; hartree; of this calculation, so a refinement from several fragments has one in each row |
+| `.nuclear_repulsion_energy`, `.kinetic_energy`, `.exchange_correlation_energy`, `.embedding_energy` | R |
 | `.virial_ratio` | R |
-| `.dipole_x`, `.dipole_y`, `.dipole_z` | R; of the atoms of the calculation, e Å, about the origin of the Cartesian frame |
-| `.partition` | the atom model: `hirshfeld`, `tfvc-rho`, `tfvc-phi`, `mbis`, ... |
-| `.partition_details` | its settings, as a table, for example `{'stiffness':4}` |
-| `.partition_free_atoms` | for Hirshfeld atoms: how the free-atom densities were made (method, basis set, spin state) |
-| `.surroundings` | `none`, `charges`, `charges-and-dipoles`, `explicit-cluster`, `periodic` |
-| `.surroundings_radius` | distance within which surrounding molecules are included, Å |
-| `.surroundings_self_consistent` | whether the charges and dipoles were iterated with the wavefunction |
-| `.surroundings_cycles` | R; how many times |
+| `.electric_dipole` | R; a vector `[x y z]`; of the atoms of the calculation, e Å, about the origin of the Cartesian frame |
+| `.atomic_partition` | the atom model: `hirshfeld`, `iterative-hirshfeld`, `mbis`, `tfvc-rho`, `tfvc-phi`, `pseudoatom` (the density is already a sum of atoms), ... |
+| `.atomic_partition_details` | its settings, as a table, for example `{'stiffness':4}` |
+| `.atomic_partition_free_atoms` | for Hirshfeld atoms: how the free-atom densities were made (method, basis set, spin state) |
+| `.embedding_method` | how the rest of the crystal is represented: `none`, `charges`, `charges-and-dipoles`, `explicit-cluster`, `periodic` |
+| `.embedding_radius` | distance within which surrounding molecules are included, Å |
+| `.embedding_self_consistent` | whether the charges and dipoles were iterated with the wavefunction |
+| `.embedding_cycles` | R; how many times |
 | `.disorder_group` | the disorder component this calculation is for, if any |
 
 `QCR_CALCULATION_ATOM` (loop; the atoms of each calculation, in the order of the basis functions):
@@ -266,17 +268,25 @@ and every item of sections 5.5 to 5.9 names the calculation it belongs to.
 | `.atom_site_label`, `.symmetry` | the parent atom, and the operation that makes this copy |
 | `.Cartn_x`, `.Cartn_y`, `.Cartn_z` | position, Å (`_au` for bohr) |
 | `.nuclear_charge` | differs from the atomic number with an effective core potential |
-| `.basis_id` | its basis set (section 5.5) |
-| `.role` | `fragment`; `cap`, an atom added to close a cut bond; `neighbour`, present only to polarise |
-| `.gives_form_factor` | whether the form factor of the parent atom is taken from this copy |
+| `.basis_id` | its basis set (section 5.5); atoms of one element may point to different ones |
+| `.basis_name` | R; the name of that basis set, so that the loop can be read alone |
+| `.role` | `fragment`; `cap`, an atom added to close a cut bond; `neighbour`, present only to polarise; `ghost`, basis functions with no nucleus and no electrons, `.nuclear_charge` zero |
+| `.used_for_form_factor` | whether the form factor of the parent atom is taken from this copy |
 | `.number_of_basis_functions` | R |
-| `.partition_electrons` | R; electrons in the atom, which is its form factor at zero angle |
-| `.partition_charge` | R |
-| `.partition_dipole_x`, `_y`, `_z` | R; e Å, about the nucleus |
+| `.atomic_electron_count` | R; electrons in the atom, which is its form factor at zero angle |
+| `.atomic_charge` | R |
+| `.atomic_electric_dipole` | R; a vector `[x y z]`, e Å, about the nucleus |
 
 An atom may appear in several calculations, but its form factor comes from exactly one copy, the
-one marked `.gives_form_factor`. Every atom of the asymmetric unit must be so marked once in each
-disorder component.
+one marked `.used_for_form_factor`. Every atom of the asymmetric unit must be so marked once in each
+disorder component. A ghost atom has no parent, gives no form factor, and takes its label from
+the program.
+
+**Vectors and tensors are single items.** A dipole is one item holding `[x y z]`, not three
+items, as the core dictionary already does for the ADPs with `_atom_site_aniso.matrix_U`. A
+quadrupole is then a 3 × 3 matrix under one name, and a magnetic moment can be added later as
+`.magnetic_dipole` without a new pattern. Names already in the dictionaries, such as
+`_atom_site.Cartn_x`, stay as they are.
 
 ### 5.5 Basis set
 
@@ -324,7 +334,8 @@ chemistry carry. The density matrix may be deposited as well.
 |---|---|
 | `_qcr_orbitals.calculation_id` | |
 | `_qcr_orbitals.set` | `molecular` or `natural` |
-| `_qcr_orbitals.degeneracy_tolerance` | used for the fixed form below |
+| `_qcr_orbitals.degeneracy_tolerance` | energies or occupations closer than this are one degenerate set |
+| `_qcr_orbitals.tie_tolerance` | coefficients whose magnitudes agree within this relative tolerance count as equal in the fixed form below |
 | `_qcr_orbitals.array_id` | the coefficients as one array, if they are not in the text |
 | `_qcr_orbitals.number_of_occupied_orbitals`, `.highest_occupied_energy`, `.lowest_virtual_energy` | R |
 | `_qcr_orbital.index` | key, from 1, in the order fixed below |
@@ -358,11 +369,15 @@ fixed form, by three rules applied in order.
    lower triangular. The functions are chosen in turn: the first is the basis function on which
    the set has the largest summed squared coefficient; the first orbital is the combination that
    carries all of the set's coefficient on that function; the second function is chosen in the
-   same way from the remaining $`g-1`$ orbitals, and so on. A tie between basis functions goes to
-   the lower index.
+   same way from the remaining $`g-1`$ orbitals, and so on.
 3. *Phase.* Each orbital is multiplied by the phase that makes its chosen coefficient real and
    positive. For an orbital not in a degenerate set the chosen coefficient is the one of largest
-   magnitude, the lower index winning a tie.
+   magnitude.
+
+Wherever a largest value is chosen, values within the tie tolerance of the largest count as
+equal, and the lowest index among them is taken. Without the tolerance two coefficients equal
+to rounding error would be chosen differently on different computers, and the whole orbital
+would change sign.
 
 The self-consistent-field natural orbitals are all of one occupation and so one degenerate set;
 for that wavefunction the molecular orbitals are deposited. The fixed form is for the reader and
@@ -415,7 +430,7 @@ grid with that atom's weight, the energy on all the atomic grids joined by a par
 
 ### 5.8 Surrounding charges and dipoles
 
-`QCR_SURROUNDINGS_SITE` (loop):
+`QCR_EMBEDDING_SITE` (loop):
 
 | item | meaning |
 |---|---|
@@ -423,11 +438,11 @@ grid with that atom's weight, the energy on all the atomic grids joined by a par
 | `.atom_site_label`, `.symmetry` | the atom of the asymmetric unit it is an image of, and the operation |
 | `.Cartn_x`, `.Cartn_y`, `.Cartn_z` | position, Å, in the Cartesian frame of section 5.3 (`_au` for bohr) |
 | `.charge` | in electrons |
-| `.dipole_x`, `.dipole_y`, `.dipole_z` | e Å (`_au` for e bohr) |
+| `.electric_dipole` | a vector `[x y z]`, e Å (`_au` for e bohr) |
 
 The position and charge are IOData's `extcharges`. The dipole is new. Higher multipoles, when
-used, take further columns in the same way. Redundant items, in `QCR_CALCULATION`:
-`.surroundings_number_of_sites`, `.surroundings_number_of_molecules` and `.surroundings_total_charge`, which is
+used, are further items of the same kind: `.electric_quadrupole`, a 3 × 3 matrix. Redundant items, in `QCR_CALCULATION`:
+`.embedding_number_of_sites`, `.embedding_number_of_molecules` and `.embedding_total_charge`, which is
 zero for a neutral crystal.
 
 ### 5.9 The table of atomic form factors
@@ -531,9 +546,9 @@ deposit without them is marked as not checkable in that respect.
 Programs for periodic systems share no one description of the wavefunction. Crystal has Gaussian
 functions summed over the lattice; CP2K has Gaussians with an auxiliary plane-wave grid; GPAW has
 projector-augmented waves on a real-space grid. What they share is level 1, the form factors,
-which is why that level is required. At level 2 a calculation names one of four representations.
+which is why that level is required. At level 2 a calculation names one of five representations; the fifth is in section 5.13.
 
-| `.representation` | content | programs |
+| `.density_representation` | content | programs |
 |---|---|---|
 | `gaussian-molecular` | sections 5.5 and 5.6 | Tonto, ORCA, Gaussian, PySCF, Psi4 |
 | `gaussian-periodic` | the same basis-set description, with k-points, or with the density matrix as blocks between cells | Crystal, CP2K, PySCF |
@@ -577,6 +592,46 @@ reciprocal axes), `.weight`. An orbital names its k-point.
 A program that does not hold the density near the nuclei on its grid cannot reproduce its form
 factors from the grid alone. `.core_added` must then say enough for another program to do the
 same.
+
+### 5.13 Densities taken from a library
+
+Three methods build the density of the crystal from pieces computed beforehand, with no
+calculation on the crystal itself. All three give a table of atomic form factors, so level 1 is
+unchanged. They differ at levels 2 and 3.
+
+| method | what is transferred | `.electronic_structure_method` | `.density_representation` | `.atomic_partition` |
+|---|---|---|---|---|
+| ELMO (Genoni) | extremely localised molecular orbitals of atoms, bonds and functional groups, rotated onto the molecule | `elmo-library` | `gaussian-molecular` | any, usually `hirshfeld` |
+| Invariom (Dittrich) | multipole pseudoatoms, chosen by the atom's bonded neighbours | `multipole-databank` | `multipole-pseudoatoms` | `pseudoatom` |
+| TAAM (Warsaw: the UBDB and MATTS databanks) | multipole pseudoatoms, chosen by atom type | `multipole-databank` | `multipole-pseudoatoms` | `pseudoatom` |
+
+`QCR_LIBRARY` (loop; the library or databank used):
+
+| item | meaning |
+|---|---|
+| `.id` | key |
+| `.name`, `.version` | for example `MATTS`, `Invariom database`, `ELMO library` |
+| `.source` | a DOI or address from which that version can be had |
+| `.level_of_theory` | the method and basis set with which the library was made |
+
+Further items for these methods:
+
+| item | meaning |
+|---|---|
+| `_qcr_calculation.library_id` | the library |
+| `_qcr_calculation_atom.library_entry` | the entry assigned to this atom: an atom type, an invariom name, or the fragment whose orbitals it takes |
+| `_qcr_calculation_atom.library_match` | `exact`, `nearest` (no exact entry existed), or `none` (the atom was treated in another way, which `.atomic_partition_details` describes) |
+| `_qcr_orbitals.orthogonal` | `no` for ELMOs, which are not orthogonal to each other |
+
+- *ELMO.* The transferred orbitals make an ordinary wavefunction over Gaussian functions, and
+  sections 5.5 and 5.6 hold it. The orbitals are not orthogonal, so eq. (2) does not give the
+  density matrix from them; the density matrix is deposited as well and is the defining item.
+  An ELMO region joined to a region treated by an ordinary calculation is two rows of
+  `QCR_CALCULATION`.
+- *Invariom and TAAM.* Level 2 is the multipole populations, the expansion and contraction
+  parameters and the local axes of each atom, for which the electron density dictionary
+  (`cif_rho`) already has names. They are used unchanged. Level 3 is the library, its version,
+  and the entry given to each atom.
 
 ## 6. Arrays in companion files
 
@@ -630,19 +685,19 @@ _qcr_software.role
 loop_
 _qcr_calculation.id
 _qcr_calculation.software_id
-_qcr_calculation.representation
-_qcr_calculation.method
-_qcr_calculation.functional_name
-_qcr_calculation.spin_kind
+_qcr_calculation.density_representation
+_qcr_calculation.electronic_structure_method
+_qcr_calculation.DFT_functional_name
+_qcr_calculation.spinorbital_kind
 _qcr_calculation.charge
 _qcr_calculation.multiplicity
 _qcr_calculation.number_of_electrons
 _qcr_calculation.number_of_basis_functions
-_qcr_calculation.energy
-_qcr_calculation.partition
-_qcr_calculation.partition_details
-_qcr_calculation.surroundings
-_qcr_calculation.surroundings_radius
+_qcr_calculation.total_energy
+_qcr_calculation.atomic_partition
+_qcr_calculation.atomic_partition_details
+_qcr_calculation.embedding_method
+_qcr_calculation.embedding_radius
  c1  s1  gaussian-molecular  ks-dft  r2SCAN  restricted  0  1  32  172  -225.123456789
      tfvc-rho  {'stiffness':4}  charges-and-dipoles  8.0
 
@@ -656,8 +711,8 @@ _qcr_calculation_atom.Cartn_y
 _qcr_calculation_atom.Cartn_z
 _qcr_calculation_atom.basis_id
 _qcr_calculation_atom.role
-_qcr_calculation_atom.gives_form_factor
-_qcr_calculation_atom.partition_charge
+_qcr_calculation_atom.used_for_form_factor
+_qcr_calculation_atom.atomic_charge
  c1  1  O1  1_555  0.000000  2.789000  2.794148  b_O  fragment  yes  -0.31
  c1  2  C1  1_555  0.000000  2.789000  1.535321  b_C  fragment  yes   0.22
  ...
@@ -745,6 +800,28 @@ the Cambridge Structural Database were tied to papers from a paper mill. In macr
 crystallography, data calculated from a model were detected by what they lacked: no solvent
 contribution, and errors too regular to be measured (Janssen *et al.*, 2007; Rupp, 2012).
 
+**Errors that the usual checks pass.** Fňukal, Chalupná and Hušák (2026) optimised the geometry
+of 895 deposited molecular crystals with a periodic density functional calculation (r2SCAN with
+a dispersion correction) and compared each with its deposited structure. The five fabricated
+structures of 2010 that they tested were all found. So were errors that checkCIF and the
+comparison with database geometry (Mogul) had passed: missing hydrogen atoms, two atoms with
+their elements exchanged, disorder refined as one position, temperatures probably recorded
+wrongly, and
+a stated wavelength that disagreed with the refinement instructions in the same file. Of the
+124 structures with a serious flag from one of the two usual tools only 13 had one from both,
+and the calculation flagged a further 16 that both had passed. The three kinds of check find
+different errors. The calculation is costly (each structure was given a 128-core computer for up to
+six days), and it is not one of the checks of this document: it is a complementary check, to be
+run with that program where a structure is in doubt. Four points of method from that work are
+taken up below.
+
+- *The calculation is an outside standard.* A database of deposited structures contains the
+  errors it is used to find. A physical model does not, and its own errors are measured against
+  neutron structures.
+- *Thresholds come from a reference population*, not from judgement.
+- *Cheap checks run first*, and a structure that fails them is not sent to an expensive one.
+- *"Could not be judged" is a result*, kept apart from "passed".
+
 **What a file format can and cannot do.**
 
 - A digest shows that a file has not changed since the digest was taken. It does not show who
@@ -759,7 +836,7 @@ contribution, and errors too regular to be measured (Janssen *et al.*, 2007; Rup
 - Measured data always carry some systematic error. Calculated values with random noise added are
   too clean, and tests of the residuals show it.
 
-**The checks**, in three classes: A needs the deposit alone, B repeats a calculation, C needs
+**The checks**, in three classes: A needs the deposit alone, B needs a calculation, C needs
 the raw frames.
 
 | | check | class | catches | misses |
@@ -776,6 +853,8 @@ the raw frames.
 | 10 | The wavefunction calculation repeated from the geometry, method, basis set and surroundings; energy and density matrix compared within a stated tolerance | B | a method or basis set other than the one stated | nothing of the measured half |
 | 11 | The least-squares matrix rebuilt and inverted, eq. (3), and compared with the deposited covariance | B | uncertainties that do not follow from the data | |
 | 12 | The frames integrated again and compared with the deposited intensities | C | intensities not derived from the frames | synthetic frames |
+| 13 | Items that say the same thing twice agree: the wavelength with the dispersion corrections and with any embedded refinement instructions; the temperature with the size of the ADPs; the cell volume with the temperature; the formula with the list of atoms; the electrons and charge of each calculation with its atoms | A | a temperature or wavelength recorded wrongly; a file assembled from two refinements | values that are wrong consistently |
+| 14 | Completeness of the model: every atom has a chemically possible number of bonded neighbours; no empty space large enough for a solvent molecule (40 Å³) is left unexplained; no higher space group fits the atoms; disorder is declared | A | missing hydrogen atoms; solvent left out; a space group that is too low | a complete model of the wrong compound |
 
 For a restricted density matrix $`\mathbf P`$ with overlap matrix $`\mathbf S`$ and
 $`N`$ electrons, check 8 is
@@ -797,10 +876,26 @@ single determinant has occupation numbers between zero and two instead.
 A comparison after recalculation is made within a stated tolerance, never digit for digit:
 programs, grids and linear-algebra libraries differ in the last figures.
 
+**How thresholds are set.** Every threshold in the alerts below that is not exact is to be set
+as Fňukal *et al.* (2026) set theirs:
+
+1. *A reference population* of genuine deposits, from which known errors, and deposits with a
+   serious alert from another check, have been removed.
+2. *Levels from percentiles*: C above the 90th, B above the 95th, A above the 99th.
+3. *The uncertainty of each percentile* from resampling the population. The 99th is the least
+   certain.
+4. *Two control sets*: deposits known to be right, which give the error of the check itself,
+   and deposits known to be wrong, all of which must be flagged.
+
+**What the program reports.** For every check one of four verdicts: serious alert, minor alert,
+clean, or could not be judged, with the reason (data not deposited, calculation failed, outside
+the scope of the check). Every number behind a verdict is written to a table, one row per
+deposit, with defined column names, so that a survey of many deposits needs no reading of
+messages.
+
 **As checkCIF alerts.** Each check is written as checkCIF writes its tests: an identifier, a
 level (A: serious, to be answered by the author; B: potentially serious; C: to be checked;
-G: information) and the message shown. Thresholds are placeholders, to be set from a survey of
-genuine deposits.
+G: information) and the message shown. Thresholds marked `<x>` are not yet set.
 
 | alert | check | level | message |
 |---|---|---|---|
@@ -829,8 +924,15 @@ genuine deposits.
 | QCR_100 | 11 | A | Rebuilt covariance matrix differs from the deposited one: largest ratio of uncertainties `<x>` |
 | QCR_110 | 12 | A | Intensities integrated again from the frames differ from the deposited ones |
 | QCR_111 | 12 | G | No raw frames deposited or linked |
+| QCR_120 | 13 | B | Stated wavelength `<x>` Å disagrees with the dispersion corrections, or with the embedded refinement instructions (`<y>` Å) |
+| QCR_121 | 13 | C | ADPs are those expected at about `<x>` K; the stated temperature is `<y>` K |
+| QCR_122 | 13 | A | Calculation `<id>` has `<x>` electrons; its atoms and charge give `<y>` |
+| QCR_123 | 13 | B | The chemical formula disagrees with the list of atoms |
+| QCR_130 | 14 | B | Atom `<A>` has `<n>` bonded neighbours, which is not possible for `<element>`: a hydrogen atom may be missing |
+| QCR_131 | 14 | B | Unexplained empty space of `<x>` Å³ in the cell |
+| QCR_132 | 14 | B | The atoms fit the higher space group `<name>` |
 
-**Comparison between deposits.** Check 3 is the only one that needs more than the deposit: it
+**Comparison between deposits.** Check 3 is the only one that needs other deposits: it
 needs every earlier one, and so the repository. It is the check that confirmed the cases of 2009
 and 2010, and the format is arranged to make it easy.
 
@@ -855,8 +957,12 @@ and 2010, and the format is arranged to make it easy.
   them.
 - The repository takes the digests at deposit and signs them with the time, so that what was
   deposited cannot later be exchanged.
+- The reflections are deposited in the form this document defines. Fňukal *et al.* could not
+  run the reflection checks on 50 of 1100 deposits, because the intensities were in a form that
+  no program could pass on.
 - Checks of class A run on every deposit; checks 9 and 11 are cheap and run on every deposit
-  too; check 10 is run on request, or on a sample.
+  too. Check 10 is expensive: it runs on request or on a sample, and only on a deposit that has
+  passed checks 13 and 14.
 - Raw frames are deposited where the journal provides for it.
 
 ## 9. Open points
@@ -866,7 +972,11 @@ and 2010, and the format is arranged to make it easy.
   chemistry dictionary.
 - The names for periodic calculations (section 5.12) are a first sketch, to be agreed with the
   authors of programs that would write them.
-- Thresholds for the alerts of section 8.
+- The reference population and the two control sets for the thresholds of section 8. For
+  refinements with quantum-mechanical atoms the crystals measured with both X-rays and neutrons
+  are the natural set of deposits known to be right.
+- The fixed form for degenerate orbitals (section 5.6) has not been tried on real
+  wavefunctions.
 
 ## 10. Route to adoption
 
@@ -901,6 +1011,7 @@ for adoption and maintenance; COMCIFS reviews and approves. The second edition o
 - F. Kleemiss *et al.*, *Chem. Sci.* **12**, 1675 (2021).
 - W. T. A. Harrison, J. Simpson and M. Weil, *Acta Cryst.* E**66**, e1 (2010).
 - A. L. Spek, *Acta Cryst.* E**76**, 1 (2020).
+- F. Fňukal, S. Chalupná and M. Hušák, *Acta Cryst.* B**82**, 569 (2026).
 - B. J. C. Janssen, R. J. Read, A. T. Brünger and P. Gros, *Nature* **448**, E1 (2007).
 - B. Rupp, *Acta Cryst.* F**68**, 366 (2012).
 - S. C. Abrahams and E. T. Keve, *Acta Cryst.* A**27**, 157 (1971).
