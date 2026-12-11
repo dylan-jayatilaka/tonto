@@ -301,6 +301,7 @@ A basis set is given once for each kind of atom, and the atoms point to it.
 | `.source` | where the numbers were taken from: a library and its version, or a DOI |
 | `.element` | |
 | `.purpose` | `orbital`, or `auxiliary` for density fitting |
+| `.contraction_scheme` | `general` or `segmented`: how the shells below are written |
 | `.primitive_normalisation` | whether the coefficients refer to normalised primitives |
 | `.contraction_normalisation` | whether each contraction is normalised |
 | `.cartesian_normalisation` | `axis-aligned` (only $`x^l`$, $`y^l`$, $`z^l`$ are normalised) or `uniform` (every function) |
@@ -308,15 +309,33 @@ A basis set is given once for each kind of atom, and the atoms point to it.
 | `.number_of_shells`, `.number_of_primitives`, `.number_of_basis_functions` | R |
 | `.core_potential` | name of an effective core potential, with `.core_electrons` replaced |
 
-`QCR_BASIS_SHELL` (loop), after the IOData shell:
+`QCR_BASIS_SHELL` (loop; one row is a block of functions of one angular momentum that share
+their exponents), after the IOData shell:
 
 | item | meaning |
 |---|---|
 | `.basis_id`, `.index` | key |
-| `.angular_momenta` | list, one for each contraction; `[0 1]` is an SP shell |
+| `.angular_momentum` | one value for the block: 0 for s, 1 for p, ... |
 | `.kind` | `cartesian` or `pure` |
 | `.exponents` | list, bohr⁻² |
-| `.coefficients` | list of lists, one for each contraction |
+| `.contraction_matrix` | a matrix, contractions × primitives: one row of coefficients for each contraction |
+| `.number_of_primitives`, `.number_of_contractions` | R; the two dimensions of the matrix |
+
+**General contraction.** A block holds any number of contractions over its exponents, as the
+rows of its contraction matrix. A generally contracted basis set is then one block for each
+angular momentum of an atom. The s functions of carbon in cc-pVDZ, for example, are one block
+with nine exponents and a 3 × 9 contraction matrix, a zero standing where a contraction does
+not use a primitive. A segmented contraction is a block whose matrix has one row. The basis
+functions of a block are ordered contraction by contraction, and within a contraction by
+`.order`.
+
+- A program that holds only segmented contractions may write a generally contracted basis set
+  as several blocks of the same angular momentum that repeat the exponents. The two forms give
+  the same functions in the same order, and a reader must accept both. `QCR_BASIS` records
+  which was written in `.contraction_scheme`, `general` or `segmented`.
+- An SP shell, in which s and p functions share exponents, is written as two blocks, one of
+  each angular momentum. IOData's shell can hold both in one; a block here holds one angular
+  momentum only, which keeps the matrix a plain matrix.
 
 The default order is the CCA order. The table is written in full all the same.
 
@@ -731,12 +750,12 @@ _qcr_basis.order
 loop_
 _qcr_basis_shell.basis_id
 _qcr_basis_shell.index
-_qcr_basis_shell.angular_momenta
+_qcr_basis_shell.angular_momentum
 _qcr_basis_shell.kind
 _qcr_basis_shell.exponents
-_qcr_basis_shell.coefficients
- b_H  1  [0]  pure  [34.0613410 5.1235746 1.1646626]  [[0.0060252 0.0450211 0.2018973]]
- b_H  2  [0]  pure  [0.3272304]                       [[1.0]]
+_qcr_basis_shell.contraction_matrix
+ b_H  1  0  pure  [34.0613410 5.1235746 1.1646626]  [[0.0060252 0.0450211 0.2018973]]
+ b_H  2  0  pure  [0.3272304]                       [[1.0]]
  ...
 
 _qcr_orbitals.calculation_id         c1

@@ -289,3 +289,9 @@ under everyone's feet.
   general degenerate set; the comment in `MAT{REAL}` says so. The report's sign rule is now Tonto's,
   with the tie tolerance; the rule for degenerate sets is new and untested (stage 1 must test it, for
   example on benzene's e orbitals and on an atom's p shell). `.gives_form_factor` renamed `.used_for_form_factor` (Dylan).
+- 2026-12-11 (basis): Dylan asked for general contraction, within blocks of one angular momentum, with the
+  contraction matrix deposited. `QCR_BASIS_SHELL` is now such a block: `.angular_momentum` (one value),
+  `.exponents`, `.contraction_matrix` (contractions x primitives). SP shells become two blocks, a
+  departure from IOData. `_qcr_basis.contraction_scheme` says whether a general basis set was written
+  whole or expanded into segmented blocks. Tonto has no general contraction yet (it may come), so stage 1
+  writes `segmented`; the reader of stage 3 must take both.
