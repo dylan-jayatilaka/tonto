@@ -357,7 +357,7 @@ whole-molecule motion is built into the periodic mode shapes and is fixed, not r
 | | NoMoRe | this model |
 |---|---|---|
 | whole-molecule motion | lattice modes of the cell at the Γ point, with fixed shapes; acoustic modes started at 50 cm⁻¹ | TLS, refined freely: 8 parameters on urea's site |
-| internal modes | from the periodic Hessian of the crystal | from a molecular Hessian: isolated molecule, cluster charges or a cluster |
+| internal modes | from the periodic Hessian of the crystal | from a Hessian of one molecule: its own, or its block of the crystal's force constants |
 | coupling of internal and whole-molecule motion | fixed by the periodic mode shapes | refined as $`C_t`$ and $`C_\lambda`$, held toward 0 (§1.8) |
 | mixing of soft modes | none | refined as $`\Sigma_Q`$ |
 | model, in the names of §1.8 | St+So on the cell's Γ-point modes | TLS+St to TLS+St+So+Co |
@@ -655,8 +655,8 @@ A Hirshfeld atom refinement with TLS+St+So, $`K = 4`$: U^high from a Hessian, an
    force_constants= { ... }          ! or: scf, then make_fd_hessian
    normal_mode_analysis
    internal_adp_temperature= 123
-   frequency_scale_factor= 0.8953    ! RHF/6-31G(d) Hessian
-   soft_mode_cutoff= 600             ! the four softest modes, after scaling
+   frequency_scale_factor= 1         ! force constants read in
+   soft_mode_cutoff= 605             ! urea: the four softest modes
    make_internal_adps
    put_internal_adps
 
@@ -741,21 +741,38 @@ model, with no motion assumed. Every refinement also refines the positions and a
 The density is partitioned into Hirshfeld atoms throughout, except in "Urea: TFVC atoms in place
 of Hirshfeld atoms" near the end of this section, which compares the TFVC partition.
 
-### Urea: stiff-mode ADPs
+### Urea: the Hessian
 
-RHF/6-31G(d) Hessian by finite differences at the HAR geometry, 123 K, frequencies unscaled:
+The stiff modes and the soft modes of urea come from the crystal's own force constants: those of
+the periodic B3LYP/6-31G(d,p) calculation of Hoser and Madsen (2016), made with CRYSTAL at its
+optimised crystal geometry, at the Γ point. Write $`\mathbf{\Phi}(A\mathbf{0}; B\mathbf{R})`$ for the
+second derivative of the crystal's energy with respect to the positions of an atom of molecule
+$`A`$ in the origin cell and an atom of molecule $`B`$ in the cell at lattice vector
+$`\mathbf{R}`$. The Hessian Tonto is given is the block of one molecule $`A`$,
+
+```math
+\mathbf{H}_{AA} = \sum_{\mathbf{R}} \mathbf{\Phi}(A\mathbf{0}; A\mathbf{R}) , \qquad (17)
+```
+
+rebuilt from the published frequencies and mode shapes. It describes molecule $`A`$ moving with
+its own translated copies, among them its two hydrogen-bonded neighbours along $`c`$, while the
+four molecules of the other orientation that it hydrogen-bonds to are held fixed. The block is
+symmetric and has the mm2 symmetry of the site. All 18 internal modes are real; the lowest is at
+517 cm⁻¹.
+
+Holding neighbours fixed makes a molecule stiffer than it is in the crystal, where they move
+too. So, in the classical limit, the harmonic amplitudes (6) from (17) are lower bounds to the
+crystal's.
+
+The stiff-mode ADPs at 123 K, all 18 internal modes in $`U^{\rm high}`$, frequencies unscaled:
 
 | atom | U^high, U_iso /Å² |
 |---|---|
-| O | 0.0005 |
-| N | 0.0006 |
-| C | 0.0010 |
-| H1, H2 (cis to O) | 0.0117 |
-| H3, H4 | 0.0067 |
-
-The crystal geometry is planar, while gas-phase urea has pyramidal NH₂ groups. So the two NH₂
-wags are imaginary (432i and 164i cm⁻¹) and are left out of U^high as soft modes. The gradient
-there is 0.093 Eh/bohr. RHF frequencies are about 10 % high, so these U^high are about 10 % low.
+| O | 0.0006 |
+| N | 0.0007 |
+| C | 0.0011 |
+| H1, H2 (cis to O) | 0.0143 |
+| H3, H4 | 0.0142 |
 
 ### Urea: the refinements compared
 
@@ -773,23 +790,24 @@ hydrogens' U_iso.
 |---|---|---|---|---|---|---|---|---|
 | def2-SVP | free | 27 | 3.179 | 0.0177 | 1.024(5) | 0.983(6) | 1.2558(4) | 0.054(4) / 0.048(3) |
 | def2-SVP | TLS | 17 | 3.750 | 0.0181 | 1.022(5) | 0.991(5) | 1.2562(5) | 0.0336(14) / 0.0328(12) |
-| def2-SVP | TLS+St | 17 | 3.408 | 0.0177 | 1.025(5) | 0.991(5) | 1.2559(4) | 0.0449(14) / 0.0398(12) |
+| def2-SVP | TLS+St | 17 | 3.368 | 0.0178 | 1.025(5) | 0.993(5) | 1.2558(4) | 0.0508(15) / 0.0438(13) |
 | def2-TZVP | free | 27 | 2.925 | 0.0166 | 1.024(4) | 0.988(5) | 1.2560(4) | 0.054(3) / 0.046(2) |
 | def2-TZVP | TLS | 17 | 3.460 | 0.0168 | 1.021(4) | 0.992(5) | 1.2564(4) | 0.0344(13) / 0.0325(11) |
-| def2-TZVP | TLS+St | 17 | 3.092 | 0.0163 | 1.024(4) | 0.992(4) | 1.2561(4) | 0.0459(13) / 0.0393(11) |
+| def2-TZVP | TLS+St | 17 | 3.055 | 0.0164 | 1.024(4) | 0.994(5) | 1.2560(4) | 0.0520(14) / 0.0431(12) |
 | neutron | | | | | 1.006 | 1.000 | | |
 
-- **def2-TZVP fits better than def2-SVP** in every ADP model, by 0.25–0.32 in GoF.
+- **def2-TZVP fits better than def2-SVP** in every ADP model, by 0.25–0.31 in GoF.
 - **The stiff modes always help:** TLS+St has a lower GoF than TLS in both basis sets.
 - **Free ADPs fit significantly better than TLS+St** in both. The Hamilton ratios (16)
-  for the ten extra parameters are 1.079 (def2-SVP) and 1.064 (def2-TZVP), against 1.016 needed
+  for the ten extra parameters are 1.066 (def2-SVP) and 1.051 (def2-TZVP), against 1.016 needed
   at $`\alpha = 0.005`$.
-- **The ADP model hardly moves the N–H bonds:** by at most 0.008 Å.
-- **R(F) would mislead.** It ranks TLS+St level with free ADPs (0.0177 for both with
-  def2-SVP, Hirshfeld), where GoF and Hamilton's test say free is significantly better.
+- **The ADP model hardly moves the N–H bonds:** by at most 0.010 Å, two esds.
+- **R(F) would mislead.** It ranks TLS+St level with free ADPs in def2-SVP (0.0178 and 0.0177)
+  and ahead of them in def2-TZVP (0.0164 and 0.0166), where GoF and Hamilton's test say free is
+  significantly better.
 - **Cartesian functions fit worse in def2-SVP.** With six d functions in place of five the GoF
-  of these def2-SVP refinements is higher by 0.09–0.13; in def2-TZVP the two differ by at most
-  0.01. No bond length moves by more than 0.004 Å, under one esd.
+  of the free and TLS refinements in def2-SVP is higher by 0.09–0.13; in def2-TZVP the two differ
+  by at most 0.01. No bond length moves by more than 0.004 Å, under one esd.
 
 ### Urea: ADPs against neutron
 
@@ -812,40 +830,43 @@ hydrogens, H1 and H3.
 |---|---|---|---|---|---|---|
 | def2-SVP | free | 3.179 | 1.48 | 6.69 | 1.45 | 8.09 |
 | def2-SVP | TLS | 3.750 | 0.93 | 1.54 | 0.98 | 2.81 |
-| def2-SVP | TLS+St | 3.408 | 1.22 | 0.77 | 1.19 | 0.49 |
+| def2-SVP | TLS+St | 3.368 | 1.39 | 1.61 | 1.32 | 1.07 |
 | def2-TZVP | free | 2.925 | 1.47 | 5.11 | 1.38 | 5.15 |
 | def2-TZVP | TLS | 3.460 | 0.94 | 1.85 | 0.97 | 2.91 |
-| def2-TZVP | TLS+St | 3.092 | 1.25 | 0.88 | 1.18 | 0.43 |
+| def2-TZVP | TLS+St | 3.055 | 1.43 | 1.81 | 1.29 | 0.93 |
 
 O, N and C agree with neutron in every refinement: U_iso ratios 0.99–1.02, S12 at most 0.03.
 
 - **The ADP model decides the hydrogen ADPs**; the basis matters much less.
 - **Free hydrogens are 38–48 % too large,** and their shapes are poor (S12 5.1–8.1).
-- **TLS+St gives the best hydrogen shapes**, S12 0.4–0.9, with sizes 18–25 % too large.
-- **TLS** gets the hydrogen sizes within 7 %, but the shapes are worse (S12 1.5–2.9).
+- **TLS** gets the hydrogen sizes within 7 %, with S12 1.5–2.9.
+- **TLS+St makes the hydrogens 29–43 % too large.** Their shapes are better than with TLS for
+  H3 (S12 0.9–1.1 against 2.8–2.9) and alike for H1 (1.6–1.8 against 1.5–1.9).
 
-So the model that fits the data best, free ADPs, gives the worst hydrogen ADPs.
+So the model that fits the data best, free ADPs, gives the worst hydrogen ADPs. The stiff modes
+of the crystal, added at their harmonic amplitudes and with no correlation to the rigid-body
+motion, make the hydrogens too large.
 
 ### Urea: soft modes
 
-The modes of the RHF/6-31G(d) Hessian at the crystal geometry, softest first, with the
-molecular plane the mirror plane normal to (1, −1, 0):
+The four softest internal modes of (17), with the molecular plane the mirror plane normal to
+(1, −1, 0), and their harmonic amplitudes (6) at 123 K in atomic units ($`m_e^{1/2}`$ bohr)²:
 
-| mode | ω /cm⁻¹ | motion | share of the motion in C, N and O |
-|---|---|---|---|
-| 1 | 432i | NH₂ wag out of the plane, the two groups opposite | 0.12 |
-| 2 | 164i | NH₂ wag out of the plane, the two groups together | 0.08 |
-| 3 | 559 | in-plane N–C–N bend | 0.65 |
-| 4 | 645 | in-plane C=O bend | 0.83 |
+| mode | ω /cm⁻¹ | motion | share of the motion in C, N and O | $`a_k^0`$ |
+|---|---|---|---|---|
+| 1 | 517 | NH₂ wag out of the plane, the two groups together | 0.21 | 213 |
+| 2 | 573 | NH₂ wag out of the plane, the two groups opposite | 0.22 | 192 |
+| 3 | 574 | in-plane N–C–N bend | 0.66 | 191 |
+| 4 | 579 | in-plane C=O bend | 0.82 | 190 |
 
 The share is the fraction of the mode's mass-weighted motion $`\sum_i |\mathbf{l}_{ik}|^2`$ carried by
 the heavy atoms. The hydrogens move furthest in every mode, being lightest, so the share, not the
-size of the displacements, says what kind of motion a mode is.
+size of the displacements, says what kind of motion a mode is. The next mode, at 635 cm⁻¹, is an
+NH₂ torsion.
 
 The model TLS+St+So (10): the $`K`$ softest modes refined, uncorrelated, `soft_mode_restraint=`
-0.5. $`K = 1`$ takes the first of the two imaginary wags alone, which `refine_soft_modes=` cannot
-do: with it the two go in together. The cutoff is 200 cm⁻¹ for $`K \le 2`$, 600 for $`K = 3`$ and 700 for $`K = 4`$, so modes 3 and 4
-move from $`U^{\rm high}`$ into the refinement. $`K = 0`$ is TLS+St, and "free" is the free-ADP
+0.5. The cutoff is 400 cm⁻¹ for $`K = 0`$, which puts every internal mode in $`U^{\rm high}`$, then
+545, 574.0, 576.5 and 605 cm⁻¹ for $`K = 1`$ to 4. $`K = 0`$ is TLS+St, and "free" is the free-ADP
 refinement, for comparison.
 
 For each $`K`$: the parameter count, the effective count, the fit, AIC and BIC, and the
@@ -853,64 +874,63 @@ hydrogen ADPs against neutron (U_iso ratio, then S12).
 
 | basis | $`K`$ | parameters | $`p_{\rm eff}`$ | GoF | $`\chi^2`$ | AIC | BIC | H1: U_iso ratio, S12 | H3: U_iso ratio, S12 |
 |---|---|---|---|---|---|---|---|---|---|
-| def2-SVP | 0 | 17 | 17.00 | 3.408 | 9289 | 9323 | 9403 | 1.22, 0.77 | 1.19, 0.49 |
-| def2-SVP | 1 | 18 | 18.00 | 3.383 | 9143 | 9179 | 9264 | 1.39, 1.54 | 1.31, 1.08 |
-| def2-SVP | 2 | 18 | 18.00 | 3.383 | 9143 | 9179 | 9264 | 1.39, 1.54 | 1.31, 1.08 |
-| def2-SVP | 3 | 19 | 18.94 | 3.373 | 9079 | 9117 | 9206 | 1.37, 1.41 | 1.32, 1.18 |
-| def2-SVP | 4 | 20 | 19.71 | 3.326 | 8816 | 8855 | 8948 | 1.38, 1.64 | 1.32, 1.08 |
+| def2-SVP | 0 | 17 | 17.00 | 3.368 | 9076 | 9110 | 9190 | 1.39, 1.61 | 1.32, 1.07 |
+| def2-SVP | 1 | 18 | 17.87 | 3.370 | 9076 | 9111 | 9195 | 1.38, 1.60 | 1.30, 0.98 |
+| def2-SVP | 2 | 18 | 17.92 | 3.370 | 9076 | 9111 | 9196 | 1.38, 1.60 | 1.30, 0.98 |
+| def2-SVP | 3 | 19 | 18.85 | 3.364 | 9030 | 9068 | 9156 | 1.36, 1.47 | 1.32, 1.12 |
+| def2-SVP | 4 | 20 | 19.57 | 3.310 | 8732 | 8771 | 8863 | 1.38, 1.87 | 1.32, 1.10 |
 | def2-SVP | free | 27 | 27.00 | 3.179 | 7985 | 8039 | 8166 | 1.48, 6.69 | 1.45, 8.09 |
-| def2-TZVP | 0 | 17 | 17.00 | 3.092 | 7648 | 7682 | 7762 | 1.25, 0.88 | 1.18, 0.43 |
-| def2-TZVP | 1 | 18 | 18.00 | 3.068 | 7521 | 7557 | 7641 | 1.40, 1.64 | 1.27, 0.88 |
-| def2-TZVP | 2 | 18 | 18.00 | 3.068 | 7521 | 7557 | 7641 | 1.40, 1.64 | 1.27, 0.88 |
-| def2-TZVP | 3 | 19 | 18.94 | 3.064 | 7490 | 7528 | 7617 | 1.39, 1.55 | 1.27, 0.96 |
-| def2-TZVP | 4 | 20 | 19.71 | 3.026 | 7297 | 7337 | 7429 | 1.39, 1.76 | 1.28, 0.88 |
+| def2-TZVP | 0 | 17 | 17.00 | 3.055 | 7465 | 7499 | 7579 | 1.43, 1.81 | 1.29, 0.93 |
+| def2-TZVP | 1 | 18 | 17.87 | 3.056 | 7463 | 7499 | 7583 | 1.41, 1.70 | 1.28, 0.85 |
+| def2-TZVP | 2 | 18 | 17.92 | 3.056 | 7463 | 7499 | 7584 | 1.39, 1.70 | 1.28, 0.85 |
+| def2-TZVP | 3 | 19 | 18.86 | 3.054 | 7443 | 7481 | 7569 | 1.40, 1.62 | 1.28, 0.90 |
+| def2-TZVP | 4 | 20 | 19.58 | 3.013 | 7233 | 7272 | 7364 | 1.41, 1.88 | 1.28, 0.87 |
 | def2-TZVP | free | 27 | 27.00 | 2.925 | 6758 | 6812 | 6939 | 1.47, 5.11 | 1.38, 5.15 |
 
 Hamilton's test (16) at $`\alpha = 0.005`$, each model against the one before it:
 
 | basis | from | to | added parameters | ratio $`\mathcal R`$ | needed | significant |
 |---|---|---|---|---|---|---|
-| def2-SVP | K = 0 | K = 1 | 1 | 1.0080 | 1.0049 | yes |
-| def2-SVP | K = 2 | K = 3 | 1 | 1.0035 | 1.0050 | no |
-| def2-SVP | K = 3 | K = 4 | 1 | 1.0148 | 1.0050 | yes |
-| def2-SVP | K = 4 | free | 7 | 1.0507 | 1.0129 | yes |
-| def2-TZVP | K = 0 | K = 1 | 1 | 1.0084 | 1.0049 | yes |
-| def2-TZVP | K = 2 | K = 3 | 1 | 1.0021 | 1.0050 | no |
-| def2-TZVP | K = 3 | K = 4 | 1 | 1.0131 | 1.0050 | yes |
-| def2-TZVP | K = 4 | free | 7 | 1.0392 | 1.0129 | yes |
+| def2-SVP | K = 0 | K = 1 | 1 | 1.0000 | 1.0049 | no |
+| def2-SVP | K = 2 | K = 3 | 1 | 1.0025 | 1.0050 | no |
+| def2-SVP | K = 3 | K = 4 | 1 | 1.0169 | 1.0050 | yes |
+| def2-SVP | K = 4 | free | 7 | 1.0457 | 1.0129 | yes |
+| def2-TZVP | K = 0 | K = 1 | 1 | 1.0001 | 1.0049 | no |
+| def2-TZVP | K = 2 | K = 3 | 1 | 1.0014 | 1.0050 | no |
+| def2-TZVP | K = 3 | K = 4 | 1 | 1.0144 | 1.0050 | yes |
+| def2-TZVP | K = 4 | free | 7 | 1.0346 | 1.0129 | yes |
 
-The refined amplitudes at $`K = 4`$, in atomic units ($`m_e^{1/2}`$ bohr)². An imaginary mode has no
-harmonic amplitude.
+The refined amplitudes at $`K = 4`$, in atomic units:
 
 | basis | mode | ω /cm⁻¹ | harmonic $`a_k^0`$ | refined $`a_k`$ | implied ω /cm⁻¹ |
 |---|---|---|---|---|---|
-| def2-SVP | 1 | 432i | | 143(52) | 769 |
-| def2-SVP | 2 | 164i | | 226(73) | 489 |
-| def2-SVP | 3 | 559 | 197 | 216(93) | 512 |
-| def2-SVP | 4 | 645 | 170 | 754(131) | 184 |
-| def2-TZVP | 1 | 432i | | 123(47) | 894 |
-| def2-TZVP | 2 | 164i | | 209(65) | 527 |
-| def2-TZVP | 3 | 559 | 197 | 234(84) | 472 |
-| def2-TZVP | 4 | 645 | 170 | 664(118) | 200 |
+| def2-SVP | 1 | 517 | 213 | 77(72) | 1420 |
+| def2-SVP | 2 | 573 | 192 | 196(68) | 561 |
+| def2-SVP | 3 | 574 | 191 | 273(92) | 409 |
+| def2-SVP | 4 | 579 | 190 | 933(159) | 160 |
+| def2-TZVP | 1 | 517 | 213 | 50(64) | 2215 |
+| def2-TZVP | 2 | 573 | 192 | 194(61) | 569 |
+| def2-TZVP | 3 | 574 | 191 | 277(83) | 403 |
+| def2-TZVP | 4 | 579 | 190 | 806(144) | 176 |
 
 - **Two wags refine as one.** $`K = 2`$ gives the same fit and parameter count as $`K = 1`$: the
   second wag's effect on the ADPs is a combination of the first wag's and the rigid-body
   motion's, although the two wags are different motions of different symmetry (§1.7). Both
   amplitudes are printed, but only one combination of them is determined.
-- **The wags are needed.** The first wag improves the fit significantly in both basis sets.
-- **The in-plane bends differ.** Mode 3 is not determined by the data: it refines to 13(82)
-  at $`K = 3`$ and 216(93) at $`K = 4`$ (def2-SVP), against a harmonic 197, and does not improve the
-  fit. Mode 4 refines to about four times its harmonic amplitude, an implied frequency near
-  200 cm⁻¹ instead of 645, and improves the fit significantly.
-- **AIC and BIC agree with Hamilton's test.** Neither rises as modes are added. Both are lowest for free
-  ADPs, which are still significantly better than $`K = 4`$.
-- **The better fit gives worse hydrogen ADPs.** Each soft mode added moves the hydrogens further
-  from neutron. The U_iso ratios rise from 1.18–1.25 to 1.27–1.40, and S12 from 0.43–0.88 to
-  0.88–1.76.
+- **Refining the wags does not help the isolated molecule.** $`K = 1`$ fits no better than
+  $`K = 0`$, and the refined amplitude of the first wag, 191(129) in def2-SVP and 151(115) in
+  def2-TZVP, agrees with the harmonic 213 within one esd.
+- **The in-plane bends differ.** Mode 3 does not improve the fit. Mode 4 refines to four to five
+  times its harmonic amplitude, an implied frequency near 170 cm⁻¹ instead of 579, and improves
+  the fit significantly.
+- **AIC and BIC agree with Hamilton's test.** They do not fall with the first wag and fall with
+  the C=O bend. Both are lowest for free ADPs, which are still significantly better than $`K = 4`$.
+- **The soft modes, uncorrelated, leave the hydrogens too large.** For every $`K`$ the U_iso
+  ratios are 1.28–1.43 and S12 0.85–1.88.
 
-So the refined soft modes, like free ADPs, lower GoF by making the hydrogens larger, not by
-making them more like neutron. The next two sections test the soft modes against the crystal
-environment and against the crystal's own vibrations.
+So, for the isolated molecule, refining the soft modes without their correlations does not
+bring the hydrogens to neutron. The next two sections add the crystal environment and the
+correlations.
 
 ### Urea: the crystal environment
 
@@ -932,31 +952,30 @@ the hydrogen ADPs against neutron (U_iso ratio, then S12).
 | method | environment | ADP model | parameters | GoF | N–H1 /Å | N–H3 /Å | H1: U_iso ratio, S12 | H3: U_iso ratio, S12 |
 |---|---|---|---|---|---|---|---|---|
 | RHF | isolated | free | 27 | 3.179 | 1.024(5) | 0.983(6) | 1.48, 6.69 | 1.45, 8.09 |
-| RHF | isolated | TLS+St | 17 | 3.408 | 1.025(5) | 0.991(5) | 1.22, 0.77 | 1.19, 0.49 |
+| RHF | isolated | TLS+St | 17 | 3.368 | 1.025(5) | 0.993(5) | 1.39, 1.61 | 1.32, 1.07 |
 | RHF | cluster charges | free | 27 | 3.157 | 1.013(5) | 0.996(5) | 1.30, 3.45 | 1.27, 4.14 |
-| RHF | cluster charges | TLS+St | 17 | 3.245 | 1.011(5) | 1.002(5) | 1.24, 0.83 | 1.19, 0.47 |
+| RHF | cluster charges | TLS+St | 17 | 3.268 | 1.011(5) | 1.004(5) | 1.41, 1.69 | 1.30, 0.98 |
 | RHF | 7-molecule cluster | free | 27 | 3.077 | 1.019(5) | 0.994(5) | 1.30, 2.29 | 1.26, 4.72 |
-| RHF | 7-molecule cluster | TLS+St | 17 | 3.160 | 1.016(5) | 1.001(5) | 1.25, 0.87 | 1.18, 0.43 |
+| RHF | 7-molecule cluster | TLS+St | 17 | 3.180 | 1.016(5) | 1.002(5) | 1.41, 1.78 | 1.29, 0.94 |
 | B3LYP | isolated | free | 27 | 2.662 | 1.016(4) | 0.989(5) | 1.29, 3.81 | 1.34, 5.38 |
-| B3LYP | isolated | TLS+St | 17 | 2.805 | 1.018(4) | 0.993(4) | 1.24, 0.79 | 1.19, 0.48 |
+| B3LYP | isolated | TLS+St | 17 | 2.802 | 1.018(4) | 0.995(4) | 1.40, 1.66 | 1.31, 1.01 |
 | B3LYP | cluster charges | free | 27 | 2.485 | 1.004(4) | 0.999(4) | 1.14, 1.70 | 1.18, 1.85 |
-| B3LYP | cluster charges | TLS+St | 17 | 2.537 | 1.004(4) | 1.003(4) | 1.24, 0.79 | 1.19, 0.50 |
+| B3LYP | cluster charges | TLS+St | 17 | 2.603 | 1.004(4) | 1.004(4) | 1.40, 1.67 | 1.31, 1.03 |
 | B3LYP | 7-molecule cluster | free | 27 | 2.381 | 1.010(3) | 0.997(4) | 1.18, 1.99 | 1.19, 2.80 |
-| B3LYP | 7-molecule cluster | TLS+St | 17 | 2.437 | 1.009(4) | 1.001(4) | 1.27, 0.93 | 1.17, 0.41 |
+| B3LYP | 7-molecule cluster | TLS+St | 17 | 2.496 | 1.009(4) | 1.002(4) | 1.43, 1.87 | 1.28, 0.89 |
 | neutron | | | | | 1.006 | 1.000 | 1, 0 | 1, 0 |
 
 - **The environment brings the N–H bonds to neutron.** B3LYP with cluster charges gives N–H1
-  1.004(4) and N–H3 0.999(4) Å against neutron 1.006 and 1.000 Å.
+  1.004(4) and N–H3 0.999(4) Å with free ADPs, against neutron 1.006 and 1.000 Å.
 - **B3LYP fits better than RHF**, by 0.5–0.7 in GoF, in every environment.
-- **The explicit cluster fits better than cluster charges,** by about 0.1 in GoF with both
+- **The explicit cluster fits better than cluster charges,** by 0.08–0.11 in GoF with both
   methods.
 - **The environment brings the free hydrogen ADPs toward neutron.** S12 falls from 3.8–8.1 for the
   isolated molecule to 1.7–1.9 with B3LYP and cluster charges.
-- **TLS+St gives nearly the same hydrogen ADPs in every case**: U_iso ratios 1.17–1.27,
-  S12 0.41–0.93. They depend on the motion model, not on the density.
-- **The gap between free and TLS+St narrows.** The Hamilton ratio (16) for the ten extra
-  parameters falls from 1.079 (RHF, isolated) to 1.027 (B3LYP, cluster charges), against 1.016
-  needed. Free ADPs are still significantly better.
+- **TLS+St gives nearly the same hydrogen ADPs in every case**: U_iso ratios 1.28–1.43,
+  S12 0.89–1.87. They depend on the motion model, not on the density.
+- **Free ADPs are significantly better than TLS+St in every case.** The Hamilton ratios (16)
+  for the ten extra parameters are 1.040–1.066, against 1.016 needed.
 - **RI-J with COSX** reproduces the exact 7-molecule RHF refinements to 0.0004 in GoF and every
   bond to 0.001 Å (checked with Cartesian functions).
 
@@ -970,11 +989,11 @@ With cluster charges:
 | method | ADP model | parameters | $`p_{\rm eff}`$ | GoF | N–H1 /Å | N–H3 /Å | C=O /Å | H1: U_iso ratio, S12 | H3: U_iso ratio, S12 |
 |---|---|---|---|---|---|---|---|---|---|
 | RHF | free | 27 | 27.0 | 2.620 | 1.013(4) | 1.000(4) | 1.2557(3) | 1.30, 3.36 | 1.19, 2.19 |
-| RHF | TLS+St | 17 | 17.0 | 2.681 | 1.010(4) | 1.004(4) | 1.2557(3) | 1.27, 0.98 | 1.17, 0.39 |
-| RHF | TLS+St+So+Co, K = 3 | 20 | 19.6 | 2.665 | 1.010(4) | 1.004(4) | 1.2556(3) | 1.25, 1.12 | 1.16, 0.41 |
+| RHF | TLS+St | 17 | 17.0 | 2.719 | 1.010(4) | 1.006(4) | 1.2556(3) | 1.45, 1.95 | 1.28, 0.85 |
+| RHF | TLS+St+So+Co, K = 3 | 20 | 19.6 | 2.664 | 1.010(4) | 1.004(4) | 1.2556(3) | 1.25, 1.15 | 1.16, 0.36 |
 | B3LYP | free | 27 | 27.0 | 2.038 | 0.998(3) | 0.996(3) | 1.2559(3) | 1.16, 0.91 | 1.14, 2.29 |
-| B3LYP | TLS+St | 17 | 17.0 | 2.103 | 0.998(3) | 0.998(3) | 1.2558(3) | 1.29, 1.02 | 1.16, 0.38 |
-| B3LYP | TLS+St+So+Co, K = 3 | 20 | 19.7 | 2.077 | 0.997(3) | 0.997(3) | 1.2558(3) | 1.18, 0.48 | 1.09, 0.20 |
+| B3LYP | TLS+St | 17 | 17.0 | 2.204 | 0.998(3) | 0.999(3) | 1.2557(3) | 1.46, 2.04 | 1.26, 0.81 |
+| B3LYP | TLS+St+So+Co, K = 3 | 20 | 19.6 | 2.076 | 0.997(3) | 0.997(3) | 1.2558(3) | 1.18, 0.48 | 1.10, 0.17 |
 | neutron | | | | | 1.006 | 1.000 | | 1, 0 | 1, 0 |
 
 On the 7-molecule cluster:
@@ -982,11 +1001,11 @@ On the 7-molecule cluster:
 | method | ADP model | parameters | $`p_{\rm eff}`$ | GoF | N–H1 /Å | N–H3 /Å | C=O /Å | H1: U_iso ratio, S12 | H3: U_iso ratio, S12 |
 |---|---|---|---|---|---|---|---|---|---|
 | RHF | free | 27 | 27.0 | 2.695 | 1.016(4) | 0.997(4) | 1.2554(3) | 1.29, 2.62 | 1.23, 2.75 |
-| RHF | TLS+St | 17 | 17.0 | 2.756 | 1.013(4) | 1.001(4) | 1.2553(3) | 1.25, 0.85 | 1.19, 0.49 |
-| RHF | TLS+St+So+Co, K = 3 | 20 | 19.6 | 2.744 | 1.013(4) | 1.001(4) | 1.2552(3) | 1.25, 1.03 | 1.19, 0.52 |
+| RHF | TLS+St | 17 | 17.0 | 2.790 | 1.013(4) | 1.003(4) | 1.2552(3) | 1.41, 1.77 | 1.30, 1.00 |
+| RHF | TLS+St+So+Co, K = 3 | 20 | 19.6 | 2.742 | 1.013(4) | 1.001(4) | 1.2552(3) | 1.24, 1.09 | 1.19, 0.48 |
 | B3LYP | free | 27 | 27.0 | 2.079 | 1.000(3) | 0.993(4) | 1.2556(3) | 1.16, 1.11 | 1.18, 2.99 |
-| B3LYP | TLS+St | 17 | 17.0 | 2.147 | 1.000(3) | 0.995(3) | 1.2555(3) | 1.27, 0.93 | 1.18, 0.46 |
-| B3LYP | TLS+St+So+Co, K = 3 | 20 | 19.7 | 2.132 | 0.999(3) | 0.994(3) | 1.2555(3) | 1.18, 0.50 | 1.12, 0.30 |
+| B3LYP | TLS+St | 17 | 17.0 | 2.238 | 1.000(3) | 0.996(4) | 1.2553(3) | 1.44, 1.89 | 1.29, 0.94 |
+| B3LYP | TLS+St+So+Co, K = 3 | 20 | 19.6 | 2.130 | 0.999(3) | 0.994(3) | 1.2555(3) | 1.18, 0.50 | 1.13, 0.26 |
 | neutron | | | | | 1.006 | 1.000 | | 1, 0 | 1, 0 |
 
 - **B3LYP in def2-TZVP fits best of every refinement here:** GoF 2.038 with cluster charges and
@@ -996,38 +1015,43 @@ On the 7-molecule cluster:
   2.695 with RHF, 2.038 against 2.079 with B3LYP. In def2-SVP it is the other way round.
 - **The basis matters as much as the environment:** for RHF on the cluster, def2-TZVP lowers GoF
   from 3.077 to 2.695 with free ADPs.
-- **Free ADPs are still significantly better.** The Hamilton ratio of TLS+St+So+Co ($`K = 3`$)
-  against free ADPs is 1.022–1.030 in the four cases, against 1.0129 needed. TLS+St+So+Co
-  improves significantly on TLS+St with B3LYP (1.0142 with cluster
-  charges, 1.0087 on the cluster, against 1.0081 needed) and not with RHF (1.0078 and 1.0065).
-- **With B3LYP the hydrogen ADPs are best with TLS+St+So+Co,** S12 0.48 and 0.20
-  with cluster charges, 0.50 and 0.30 on the cluster. With RHF, TLS+St and TLS+St+So+Co are
-  alike, S12 0.4–1.1. Free ADPs give 0.9–3.4.
-- **The wags are determined here and are not zero.** With correlations, the two wags refine to
-  111(22) and 167(19) with RHF and to 119(17) and 174(14) with B3LYP on the cluster, and to
-  94(21), 152(18) and 109(16), 163(14) with cluster charges. These imply 630–1170 cm⁻¹, at
-  and above the crystal's NH₂ bands (next section but one).
+- **TLS+St+So+Co improves significantly on TLS+St in all four cases.** The Hamilton ratios for
+  the three extra parameters are 1.020–1.064, against 1.0081 needed. Free ADPs are still
+  significantly better than TLS+St+So+Co: 1.021–1.029 against 1.0129 needed.
+- **One soft mode with its correlations is enough** for B3LYP with cluster charges. With the
+  first wag alone (TLS+St+So+Co, $`K = 1`$) the GoF is 2.0825 with 18 parameters; the two further
+  modes of $`K = 3`$ do not improve it significantly (Hamilton ratio 1.0044 against 1.0067
+  needed).
+- **The hydrogen ADPs are best with TLS+St+So+Co,** with S12 0.48 and 0.17 for B3LYP with cluster
+  charges, and 0.50 and 0.26 on the cluster; 0.36–1.15 with RHF. TLS+St gives 0.81–2.04 and free
+  ADPs 0.91–3.36.
+- **The wags refine to more than their harmonic amplitudes.** With correlations, the first wag
+  refines to 303(14)–316(20) against a harmonic 213, and the second to 369(19)–385(25) against
+  192, in all four cases. These imply 358–371 and 302–313 cm⁻¹. The N–C–N bend is not determined
+  with B3LYP, 12(117) and 10(120), and refines to 542(156) and 547(160) with RHF.
 
 **The soft modes in the crystal environment,** in def2-SVP. The model TLS+St+So (10), uncorrelated,
 for the same sequence of $`K`$ soft modes, with Σ held positive (§2.4). $`K = 0`$ is TLS+St. Each entry is GoF, with $`p_{\rm eff}`$ in brackets.
 
 | method | environment | K = 0 | K = 1 | K = 2 | K = 3 | K = 4 | free |
 |---|---|---|---|---|---|---|---|
-| RHF | isolated | 3.408 (17.0) | 3.383 (18.0) | 3.383 (18.0) | 3.373 (18.9) | 3.326 (19.7) | 3.179 (27) |
-| RHF | cluster charges | 3.245 (17.0) | 3.247 (17.0) | 3.247 (17.0) | 3.244 (18.0) | 3.217 (18.7) | 3.157 (27) |
-| RHF | 7-molecule cluster | 3.160 (17.0) | 3.162 (18.0) | 3.162 (17.0) | 3.163 (18.0) | 3.137 (18.7) | 3.077 (27) |
-| B3LYP | isolated | 2.805 (17.0) | 2.802 (18.0) | 2.802 (18.0) | 2.775 (18.0) | 2.767 (18.8) | 2.662 (27) |
-| B3LYP | cluster charges | 2.537 (17.0) | 2.539 (17.0) | 2.541 (17.0) | 2.516 (17.0) | 2.517 (17.9) | 2.485 (27) |
+| RHF | isolated | 3.368 (17.0) | 3.370 (17.9) | 3.370 (17.9) | 3.364 (18.9) | 3.310 (19.6) | 3.179 (27) |
+| RHF | cluster charges | 3.268 (17.0) | 3.251 (17.0) | 3.247 (17.0) | 3.244 (17.9) | 3.223 (18.7) | 3.157 (27) |
+| RHF | 7-molecule cluster | 3.180 (17.0) | 3.164 (17.0) | 3.161 (17.0) | 3.162 (17.9) | 3.143 (18.7) | 3.077 (27) |
+| B3LYP | isolated | 2.802 (17.0) | 2.792 (17.0) | 2.791 (17.0) | 2.767 (17.9) | 2.759 (19.6) | 2.662 (27) |
+| B3LYP | cluster charges | 2.603 (17.0) | 2.567 (17.0) | 2.557 (17.0) | 2.532 (17.0) | 2.534 (17.8) | 2.485 (27) |
 
-- **In def2-SVP with a crystal environment the NH₂ wags are not wanted.** With cluster charges
-  their refined amplitudes are zero or would be negative. The positivity restraint holds them at
-  zero, and $`p_{\rm eff}`$ stays at 17. Hamilton's test finds no improvement from $`K = 0`$ to
-  $`K = 2`$.
-- This does not mean the crystal has no wag motion. The crystal's own NH₂ modes have the
-  amplitudes the isolated-molecule refinements found (next section but one). Why the def2-SVP
-  refinements in a crystal environment do not use the wags is open; in def2-TZVP they do.
+- **Uncorrelated, the wags are pushed to zero.** In a crystal environment, and for the isolated
+  molecule with B3LYP, the first wag's amplitude refines to zero or would be negative, against a
+  harmonic 213. The positivity restraint holds it at zero, and $`p_{\rm eff}`$ stays at 17. Taking
+  the wags out of the model in this way improves the fit significantly with cluster charges and
+  on the cluster (Hamilton ratios 1.0067–1.0185 from $`K = 0`$ to $`K = 2`$, against 1.0049).
 - **An in-plane bend is still wanted:** mode 4 with RHF, mode 3 with B3LYP. Each improves the fit
   significantly by Hamilton's test at $`\alpha = 0.005`$.
+
+So the data do not want the wags at their harmonic amplitudes when the wags are uncorrelated
+with the rigid-body motion. The next section shows they do want them, at larger amplitudes,
+once the correlations are refined.
 
 ### Urea: correlations
 
@@ -1036,30 +1060,35 @@ as well (§1.8). Its $`K = 0`$ case is TLS+St, in the tables above.
 
 | method | environment | K | parameters | $`p_{\rm eff}`$ | GoF | H1: U_iso ratio, S12 | H3: U_iso ratio, S12 |
 |---|---|---|---|---|---|---|---|
-| RHF | isolated | 3 | 20 | 19.6 | 3.308 | 1.40, 2.13 | 1.32, 1.28 |
-| RHF | cluster charges | 3 | 20 | 19.6 | 3.217 | 1.24, 1.20 | 1.19, 0.60 |
-| RHF | 7-molecule cluster | 3 | 20 | 19.6 | 3.139 | 1.26, 1.28 | 1.19, 0.60 |
-| B3LYP | isolated | 3 | 20 | 19.6 | 2.760 | 1.29, 1.15 | 1.23, 0.68 |
-| B3LYP | cluster charges | 1 | 18 | 18.0 | 2.531 | 1.18, 0.50 | 1.14, 0.30 |
-| B3LYP | cluster charges | 3 | 20 | 19.6 | 2.511 | 1.16, 0.46 | 1.14, 0.32 |
-| B3LYP | cluster charges | 4 | 23 | 21.2 | 2.515 | 1.15, 0.44 | 1.14, 0.32 |
-| B3LYP | 7-molecule cluster | 3 | 20 | 19.6 | 2.428 | 1.21, 0.68 | 1.13, 0.28 |
+| RHF | isolated | 3 | 20 | 19.6 | 3.307 | 1.38, 2.16 | 1.32, 1.20 |
+| RHF | cluster charges | 3 | 20 | 19.6 | 3.216 | 1.25, 1.14 | 1.20, 0.58 |
+| RHF | 7-molecule cluster | 3 | 20 | 19.6 | 3.137 | 1.26, 1.22 | 1.18, 0.47 |
+| B3LYP | isolated | 3 | 20 | 19.6 | 2.757 | 1.29, 1.08 | 1.24, 0.66 |
+| B3LYP | cluster charges | 1 | 18 | 18.0 | 2.527 | 1.17, 0.57 | 1.14, 0.27 |
+| B3LYP | cluster charges | 3 | 20 | 19.6 | 2.511 | 1.16, 0.42 | 1.14, 0.31 |
+| B3LYP | cluster charges | 4 | 23 | 21.2 | 2.514 | 1.16, 0.38 | 1.14, 0.31 |
+| B3LYP | 7-molecule cluster | 3 | 20 | 19.6 | 2.426 | 1.22, 0.63 | 1.14, 0.27 |
 
 - **TLS+St+So+Co with $`K = 3`$ is the best motion model.** In every environment
   $`K = 3`$ with correlations is significantly better than $`K = 2`$; $`K = 4`$ is not better
   than $`K = 3`$.
+- **In a crystal environment the first wag's correlations do most of the work.** With
+  $`K = 1`$ the Hamilton ratio against TLS+St is 1.0308 for B3LYP with cluster charges, and
+  1.0094 and 1.0087 for RHF with cluster charges and on the cluster, against 1.0049 needed. For the
+  isolated molecule it is not significant.
 - **B3LYP with cluster charges and $`K = 3`$ with correlations comes closest to free ADPs:** GoF
-  2.511 with 20 parameters against 2.485 with 27. The Hamilton ratio is 1.0151 against 1.0129
+  2.511 with 20 parameters against 2.485 with 27. The Hamilton ratio is 1.0150 against 1.0129
   needed, so free ADPs are still significantly better. Its hydrogen ADPs are among the best of
-  any def2-SVP refinement here: U_iso ratios 1.14–1.16, S12 0.32–0.46.
-- **What the correlations say.** With one soft mode, the first NH₂ wag, B3LYP with cluster
-  charges refines the wag to a positive amplitude, 92(28), correlated with libration about the
-  C=O axis by $`\rho = -0.51(14)`$. The same ADPs without the correlation need a negative
-  amplitude. The hydrogens move out of the plane less than libration alone would carry them,
-  as expected when they are held by hydrogen bonds.
-- **The correlation restraint does not matter here.** With $`K = 3`$, widths
-  $`f_\rho = 0.25, 0.5, 1, 2`$ and 10 give the same GoF to 0.0001 and the same correlations
-  to the printed digit. The data determine every correlation to an esd of 0.03–0.11.
+  any def2-SVP refinement here: U_iso ratios 1.14–1.16, S12 0.31–0.42.
+- **What the correlations say.** With one soft mode, B3LYP with cluster charges refines the
+  first wag to 345(35), against a harmonic 213, correlated with the molecule's translation out of
+  its plane ($`\rho = -0.39(4)`$ with $`t_x`$, $`+0.39(4)`$ with $`t_y`$) and with its tilt about the in-plane
+  axis normal to C=O ($`\rho = 0.21(6)`$ with $`\lambda_x`$ and $`\lambda_y`$). The hydrogen ADPs fall
+  while the wag's amplitude rises, so the wag carries the hydrogens back against the whole
+  molecule's motion out of the plane, as expected when they are held by hydrogen bonds. In
+  def2-TZVP with B3LYP and $`K = 3`$ the same correlations are −0.473(16) and 0.31(6) with cluster
+  charges, −0.456(16) and 0.26(6) on the cluster. The second wag has the symmetry of libration
+  about C=O and does not correlate with it: 0.01(2) in both.
 
 ### Urea: the crystal's own vibrations
 
@@ -1069,43 +1098,38 @@ calculated by periodic DFT by Johnson, Parlinski, Natkaniec and Hudson (2003). I
 - the lattice modes, the motion of whole molecules, reach 159 cm⁻¹ measured and about
   200 cm⁻¹ calculated; above them there are only internal modes;
 - the NH₂ torsions, wags and rocks lie in two broad INS bands near 480 and 670 cm⁻¹, pushed up
-  by the hydrogen bonds; for the planar isolated molecule the wags are imaginary;
+  by the hydrogen bonds;
 - no internal mode lies below about 416 cm⁻¹.
 
 The harmonic amplitude (6) at 123 K is 230 at 480 cm⁻¹ and 164 at 670 cm⁻¹, in atomic units.
+The wags of (17), at 517 and 573 cm⁻¹, lie between the two bands.
 
-For the wags and the C=O bend: the frequency in the isolated molecule, where the crystal has its
-modes, and the amplitude refined for the isolated molecule with the frequency it implies.
-
-| mode | isolated molecule, RHF/6-31G(d) /cm⁻¹ | crystal /cm⁻¹ | refined amplitude, isolated molecule, $`K = 4`$ (implied /cm⁻¹) |
-|---|---|---|---|
-| NH₂ wags, 1 and 2 | 432i, 164i | NH₂ bands near 480 and 670 | def2-SVP: 143(52) and 226(73) (769, 489); def2-TZVP: 123(47) and 209(65) (894, 527) |
-| C=O bend, 4 | 645 | all internal modes above 416 | def2-SVP: 754(131) (184); def2-TZVP: 664(118) (200) |
-
-- **The wag amplitudes refined for the isolated molecule are those of the crystal's NH₂ modes.**
-  Their implied frequencies, 489–894 cm⁻¹, bracket the two INS bands.
-- **The large C=O-bend amplitude is not that bend's vibration.** It implies about 200 cm⁻¹, where
-  the crystal has lattice modes only. It stands for motion the model otherwise lacks.
-- **A better restraint target for the wags** is the crystal's harmonic amplitude, from an INS
-  frequency or a periodic Hessian, instead of no restraint at all (§7).
+- **The wags refined with their correlations are larger than the crystal's harmonic NH₂
+  modes.** Their implied frequencies, 300–370 cm⁻¹ in def2-TZVP, lie below both INS bands. Two
+  causes act in this direction: the neighbours held fixed in (17) make the modes too stiff, and
+  the anharmonic NH₂ motion of the crystal, which in a harmonic calculation lies too high
+  (Johnson et al., 2003).
+- **The large C=O-bend amplitude is not that bend's vibration.** Uncorrelated and for the
+  isolated molecule it implies 160–176 cm⁻¹, where the crystal has lattice modes only. It stands
+  for motion the model otherwise lacks.
 
 ### Urea: compared with NoMoRe
 
-NoMoRe (§1.9) was first tested on urea at 123 K, against the X-ray data of Birkedal et al. (2004).
+NoMoRe (§1.9) was first tested on urea at 123 K, against the X-ray data of Birkedal et al. (2004),
+with the same periodic calculation from which (17) is taken.
 
 **Urea, side by side.** With twelve refined modes, the mean similarity index of the hydrogen ADPs
-to neutron is 1.00 from the B3LYP/6-31G(d,p) modes and 0.85 from B3LYP/TZP. Here it is 0.43–0.88
-per hydrogen with TLS+St, and 0.20–0.48 with TLS+St+So+Co ($`K = 3`$) in a crystal
-environment (§5). The two refinements use different selections of the same measurement (1045 and
-817 reflections) and different weights, so only the ADPs, not the fits, can be compared.
+to neutron is 1.00 from the B3LYP/6-31G(d,p) modes and 0.85 from B3LYP/TZP. Here it is 0.8–2.0
+per hydrogen with TLS+St, and 0.17–0.63 with TLS+St+So+Co ($`K = 3`$) from B3LYP densities in a
+crystal environment. The two refinements use different selections of the same measurement (1045
+and 817 reflections) and different weights, so only the ADPs, not the fits, can be compared.
 
-**The same motion, found both ways.** NoMoRe's urea modes 4 and 5, at 41 and 63 cm⁻¹ in the
-calculation, combine the out-of-plane deformation of the NH₂ groups with libration about the C=O
-axis, so that the hydrogens move out of the plane less than libration alone would carry them.
-They refine to 72 and 91 cm⁻¹, against 71 cm⁻¹ from inelastic neutron scattering (Lefebvre et al.,
-1975). Here the same motion appears as the correlation $`\rho = -0.51(14)`$ between the first NH₂ wag
-and libration about C=O ("Urea: correlations"): NoMoRe takes the coupling from the periodic
-calculation, this model refines it.
+**The coupling of internal and whole-molecule motion.** NoMoRe's urea modes 4 and 5, at 41 and
+63 cm⁻¹ in the calculation, combine the out-of-plane deformation of the NH₂ groups with libration
+about the C=O axis. They refine to 72 and 91 cm⁻¹, against 71 cm⁻¹ from inelastic neutron
+scattering (Lefebvre et al., 1975). NoMoRe takes this coupling from the periodic calculation.
+Here it is refined, and it appears instead between the first wag and the out-of-plane
+translation and tilt ("Urea: correlations").
 
 ### Urea: the rigid-body tensors
 
@@ -1113,15 +1137,15 @@ The rigid-body motion from def2-SVP, Hirshfeld, TLS+St, about the centre of mass
 parameters on the mm2 site). The element in row $`a`$ and column $`b`$ of $`S`$ is $`S_{ab} = \langle \lambda_a t_b \rangle`$: rows go with the components of the rotation vector, columns with those of the translation.
 
 ```math
-T = \begin{pmatrix} 0.01402(7) & -0.00042(9) & 0 \\ -0.00042(9) & 0.01402(7) & 0 \\ 0 & 0 & 0.00591(4) \end{pmatrix} \text{Å}^2, \qquad
-L = \begin{pmatrix} 19.6(16) & 12.0(16) & 0 \\ 12.0(16) & 19.6(16) & 0 \\ 0 & 0 & 45(3) \end{pmatrix} \text{deg}^2,
+T = \begin{pmatrix} 0.01382(7) & -0.00028(9) & 0 \\ -0.00028(9) & 0.01382(7) & 0 \\ 0 & 0 & 0.00589(4) \end{pmatrix} \text{Å}^2, \qquad
+L = \begin{pmatrix} 15.2(18) & 7.5(18) & 0 \\ 7.5(18) & 15.2(18) & 0 \\ 0 & 0 & 53(4) \end{pmatrix} \text{deg}^2,
 ```
 
 ```math
-S = \begin{pmatrix} -0.17(2) & 0.115(19) & 0 \\ -0.115(19) & 0.17(2) & 0 \\ 0 & 0 & 0 \end{pmatrix} \text{Å deg}.
+S = \begin{pmatrix} -0.12(2) & 0.06(2) & 0 \\ -0.06(2) & 0.12(2) & 0 \\ 0 & 0 & 0 \end{pmatrix} \text{Å deg}.
 ```
 
-$`L`$ has eigenvalues 7.6, 32 and 45 deg², the largest about the C=O axis; the rms libration is 5.3°.
+$`L`$ has eigenvalues 7.6, 23 and 53 deg², the largest about the C=O axis; the rms libration is 5.3°.
 $`S`$ has zero trace.
 
 
@@ -1135,10 +1159,10 @@ partition is described in `docs/REPORT_ON_SALVADOR_MODELS.md`.
 |---|---|---|---|---|---|---|---|---|---|
 | def2-SVP | TFVC | free | 27 | 3.461 | 0.0188 | 1.036(5) | 1.025(5) | 1.2556(4) | 0.049(4) / 0.042(2) |
 | def2-SVP | TFVC | TLS | 17 | 3.815 | 0.0182 | 1.032(5) | 1.035(4) | 1.2564(5) | 0.0340(13) / 0.0331(12) |
-| def2-SVP | TFVC | TLS+St | 17 | 3.565 | 0.0185 | 1.037(5) | 1.028(4) | 1.2560(4) | 0.0458(14) / 0.0397(12) |
+| def2-SVP | TFVC | TLS+St | 17 | 3.555 | 0.0188 | 1.038(5) | 1.028(4) | 1.2559(4) | 0.0521(15) / 0.0433(13) |
 | def2-TZVP | TFVC | free | 27 | 3.098 | 0.0170 | 1.032(4) | 1.017(4) | 1.2560(4) | 0.049(3) / 0.0399(19) |
 | def2-TZVP | TFVC | TLS | 17 | 3.446 | 0.0166 | 1.027(4) | 1.024(4) | 1.2566(4) | 0.0348(12) / 0.0325(10) |
-| def2-TZVP | TFVC | TLS+St | 17 | 3.165 | 0.0168 | 1.033(4) | 1.019(3) | 1.2562(4) | 0.0468(12) / 0.0390(10) |
+| def2-TZVP | TFVC | TLS+St | 17 | 3.175 | 0.0171 | 1.034(4) | 1.020(4) | 1.2561(4) | 0.0533(13) / 0.0423(11) |
 | neutron | | | | | | 1.006 | 1.000 | | |
 
 The same refinements against the neutron ADPs (U_iso ratio and S12, as before):
@@ -1147,15 +1171,15 @@ The same refinements against the neutron ADPs (U_iso ratio and S12, as before):
 |---|---|---|---|---|---|---|---|
 | def2-SVP | TFVC | free | 3.461 | 1.36 | 3.42 | 1.26 | 1.18 |
 | def2-SVP | TFVC | TLS | 3.815 | 0.93 | 1.69 | 0.99 | 2.74 |
-| def2-SVP | TFVC | TLS+St | 3.565 | 1.26 | 0.88 | 1.19 | 0.46 |
+| def2-SVP | TFVC | TLS+St | 3.555 | 1.43 | 1.85 | 1.30 | 0.96 |
 | def2-TZVP | TFVC | free | 3.098 | 1.34 | 2.28 | 1.20 | 0.66 |
 | def2-TZVP | TFVC | TLS | 3.446 | 0.95 | 1.81 | 0.98 | 2.82 |
-| def2-TZVP | TFVC | TLS+St | 3.165 | 1.28 | 1.02 | 1.17 | 0.38 |
+| def2-TZVP | TFVC | TLS+St | 3.175 | 1.46 | 2.05 | 1.27 | 0.81 |
 
 - **Hirshfeld atoms fit better than TFVC atoms** with free ADPs and with TLS+St. With TLS
   the two differ by less than 0.07 in GoF.
 - **The ADP models rank as with Hirshfeld atoms.** TLS+St fits better than TLS, and free
-  ADPs fit significantly better than TLS+St: Hamilton ratios 1.036 (def2-SVP) and 1.028
+  ADPs fit significantly better than TLS+St: Hamilton ratios 1.033 (def2-SVP) and 1.031
   (def2-TZVP), against 1.016 needed.
 - **TFVC makes the N–H bonds 0.01–0.04 Å longer** than Hirshfeld does, further from neutron.
 - **Free hydrogen ADPs have better shapes with TFVC** (S12 0.7–3.4, against 5.1–8.1 with
@@ -1185,13 +1209,15 @@ density into atoms. The theory, keywords, procedures and results are in
 - T, L and S reported at the centre of reaction as well as at the centre of mass.
 - An ORCA Hessian reader.
 - One TLS group per fragment only; no segmented (attached-group) TLS.
-- Targets for Σ, and $`U^{\rm high}`$, from a force field that includes the surroundings: a cluster
-  Hessian, or the Γ-point modes of a periodic calculation as used by NoMoRe (§1.9). The covariance
-  of all the atoms follows by (6) and (7); its block for one molecule, expressed in the coordinates
-  $`(\mathbf{t}, \boldsymbol\lambda, Q_1, \dots, Q_K)`$, gives a full harmonic $`\Sigma^0`$. Restricting the covariance, not the Hessian,
-  keeps the neighbours moving. The off-diagonal elements of $`\Sigma^0`$ would replace the target 0 of the
-  cross-term restraint (§2.4), and the width $`f_\rho`$ could come from how much they change from one
-  environment to another.
+- Targets for Σ from the crystal's covariance. The urea results take $`U^{\rm high}`$ and the soft
+  modes from the block (17) of the periodic force constants, with the neighbours held fixed. The
+  covariance of all the atoms follows from the same calculation by (6) and (7); its block for one
+  molecule keeps the neighbours moving. Expressed in the coordinates
+  $`(\mathbf{t}, \boldsymbol\lambda, Q_1, \dots, Q_K)`$, it gives a full harmonic $`\Sigma^0`$. Its
+  off-diagonal elements would replace the target 0 of the cross-term restraint (§2.4), and the width
+  $`f_\rho`$ could come from how much they change from one environment to another.
+- A Hessian of the central molecule in a cluster of its neighbours, with the cluster charges
+  around it, in place of the periodic one.
 
 **Anharmonic motion.** In a crystal the soft modes are anharmonic, and this matters most for
 their amplitudes. Where the potential flattens away from the minimum, a mode's amplitude is
@@ -1199,11 +1225,11 @@ larger than the harmonic value (6) at the curvature. In urea a harmonic periodic
 places the NH₂ band near 480 cm⁻¹ too high, and displacements of 0.08 Å in the force calculation
 bring it onto the measured band (Johnson et al., 2003). Anharmonic motion also makes the
 displacement distribution non-Gaussian, the hydrogens moving on arcs; a U tensor takes this up
-as an effective value. The directions:
-  A periodic force field also makes the NH₂ wags of urea real, not imaginary. In the other direction,
-  TLS is the mean-square motion of a rigid molecule averaged over all the phonons, whatever their
-  dispersion; NoMoRe at the Γ point approximates that average with fixed lattice-mode shapes,
-  which its authors give as the likely reason its fit falls short of free ADPs.
+as an effective value. TLS, for its part, is the mean-square motion of a rigid molecule averaged
+over all the phonons, whatever their dispersion; NoMoRe at the Γ point approximates that average
+with fixed lattice-mode shapes, which its authors give as the likely reason its fit falls short of
+free ADPs. The directions:
+
 - **Target the anharmonic amplitude.** Scan the energy along each soft mode, out to two or three
   times its zero-point spread, and solve the one-dimensional Schrödinger equation on that curve.
   The thermal average at the data's temperature gives $`\langle Q_k^2\rangle`$ directly, anharmonic and
@@ -1211,8 +1237,7 @@ as an effective value. The directions:
   frequency is imaginary. A few SCFs per mode, far fewer than a Hessian.
 - **Scan in the crystal environment,** with cluster charges, or with the central molecule moved
   inside the cluster and its neighbours held fixed. The hydrogen bonds should then make the NH₂
-  wags single-well, as the INS shows, and give crystal-like restraint targets in place of the
-  gas-phase ones and of no restraint for the imaginary modes.
+  wags single-well, as the INS shows, and give anharmonic restraint targets for them.
 - **Scan wags and torsions in their angle,** not along the straight-line normal coordinate,
   which at large amplitude stretches the N–H bonds and makes the mode look stiffer. The same holds
   for a finite-difference Hessian with large Cartesian steps: a step $`h`$ measures the curvature
