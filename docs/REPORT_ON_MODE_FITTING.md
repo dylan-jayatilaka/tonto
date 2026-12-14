@@ -781,8 +781,10 @@ where $`q`$ are internal coordinates, $`\mathbf{B} = \partial q/\partial\mathbf{
 $`g_q = \partial E/\partial q`$ is the gradient along each internal coordinate. For a bond of length $`r`$
 the term adds $`g_r/r`$ to the curvature at right angles to the bond. It is negative for a
 compressed bond, which then gives way sideways more easily. For the N–H bonds it is
-$`-0.0065`$ hartree/bohr², more than the whole curvature of the lowest mode as computed. The
-term was removed using redundant internal coordinates: the seven bonds, the nine bond angles and
+$`-0.0065`$ hartree/bohr², more than the whole curvature of the lowest mode as computed. At a
+minimum every $`g_q`$ is zero, so removing the term gives the Hessian at the minimum, on two
+assumptions. The first is that $`\mathbf{H}_q`$ is the same there, which neglects third derivatives. The
+second is that valence coordinates are the right ones in which to hold it fixed. The term was removed using redundant internal coordinates: the seven bonds, the nine bond angles and
 the sines of the eight dihedrals. Their gradient is $`\mathbf{g}_q = (\mathbf{B}^\mathsf{T})^{+}\mathbf{g}_x`$,
 where $`^{+}`$ is the pseudo-inverse, and their second derivatives are found by finite differences.
 The internal frequencies of the three blocks, all projected at the HAR geometry, are:
