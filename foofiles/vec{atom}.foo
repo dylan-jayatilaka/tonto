@@ -12846,6 +12846,146 @@ contains
 
    end
 
+   put_ADP_comparison_with(ref) :: leaky
+   ! Put a table comparing the ADP tensor of each atom with that of the
+   ! atom in "ref" with the same label, e.g. from a neutron structure:
+   ! the ratio of the isotropic ADPs, the similarity index S12, eta_r
+   ! and MSDcorr (see the ATOM routines ADP_*_with). Atoms with no match
+   ! in "ref" are left out. A second table repeats the comparison after
+   ! Blessing's correction, Acta Cryst. B51, 816 (1995): the mean over
+   ! the matched non-H atoms of U - U_ref is added to every ADP of "ref".
+   ! Both lists must have their ADPs in the same cartesian axes.
+      self :: IN
+      ref :: VEC{ATOM}, IN
+
+   ENSURE(all(self(:).ADP_axis_system=="cartesian"),"ADPs not in cartesian axes")
+   ENSURE(all(ref(:).ADP_axis_system=="cartesian"),"reference ADPs not in cartesian axes")
+
+      match :: VEC{INT}@
+      dU :: MAT{REAL}(3,3)
+      fac2 :: REAL
+      i,j,n_heavy :: INT
+
+      ! Match the atoms by label
+      match.create(.dim)
+      do i = 1,.dim
+         match(i) = ref(:).label.index_of(self(i).label)
+      end
+      DIE_IF(all(match==0),"no atom label matches one in the reference")
+
+      ! Without correction
+      stdout.flush
+      stdout.text("========================================")
+      stdout.text("ADPs compared with a reference structure")
+      stdout.text("========================================")
+      stdout.flush
+      stdout.text(". Atoms are matched to the reference by label.")
+      stdout.text(". U_iso ratio is tr(U)/tr(U_ref).")
+      stdout.text(". S12 is the similarity index of Whitten and Spackman,")
+      stdout.text("  Acta Cryst. B62, 875 (2006); zero for equal ADPs.")
+      stdout.text(". eta_r is 100(1 - OVL), OVL the overlapping coefficient")
+      stdout.text("  of Chodkiewicz et al., IUCrJ 11, 249 (2024); zero for")
+      stdout.text("  equal ADPs.")
+      stdout.text(". MSDcorr is that of Chodkiewicz and Wozniak, IUCrJ 12,")
+      stdout.text("  74 (2025); one for ellipsoids of the same shape and")
+      stdout.text("  orientation.")
+      .put_ADP_comparison_table(ref,match)
+
+      ! Blessing's correction from the matched non-H atoms
+      dU = ZERO
+      n_heavy = 0
+      do i = 1,.dim
+         j = match(i)
+         if (j==0) cycle
+         if (self(i).is_a_H_atom) cycle
+         dU = dU + self(i).ADP_tensor - ref(j).ADP_tensor
+         n_heavy = n_heavy + 1
+      end
+
+      ! With correction, if there are non-H atoms to make it from
+      if (n_heavy>0) then
+         dU = dU/n_heavy
+         fac2 = STR:conversion_factor("angstrom")**2
+         stdout.flush
+         stdout.text("ADPs compared after Blessing's correction to the reference")
+         stdout.flush
+         stdout.text(". The mean of U - U_ref over the non-H atoms is added")
+         stdout.text("  to every reference ADP.")
+         stdout.flush
+         stdout.show("No. of non-H atoms used  =",n_heavy)
+         stdout.show("Correction U_11 /A^2     =",dU(1,1)*fac2)
+         stdout.show("Correction U_22 /A^2     =",dU(2,2)*fac2)
+         stdout.show("Correction U_33 /A^2     =",dU(3,3)*fac2)
+         stdout.show("Correction U_12 /A^2     =",dU(1,2)*fac2)
+         stdout.show("Correction U_13 /A^2     =",dU(1,3)*fac2)
+         stdout.show("Correction U_23 /A^2     =",dU(2,3)*fac2)
+         .put_ADP_comparison_table(ref,match,dU)
+      end
+
+      ! Clean
+      match.destroy
+
+   end
+
+   put_ADP_comparison_table(ref,match,dU) :: private, leaky
+   ! Put the table of ADP comparison measures for each atom of "self"
+   ! against atom "match" of "ref"; atoms whose "match" is zero are left
+   ! out. If present, "dU" is added to every ADP tensor of "ref".
+      self :: IN
+      ref :: VEC{ATOM}, IN
+      match :: VEC{INT}, IN
+      dU :: MAT{REAL}(3,3), optional, IN
+
+      table :: VEC{TABLE_COLUMN}@
+      labels :: VEC{STR}@
+      ratio,S12,eta_r,MSDcorr :: VEC{REAL}@
+      i,j,k,n :: INT
+
+      ! Make the columns
+      n = count(match>0)
+      labels.create(n)
+      ratio.create(n)
+      S12.create(n)
+      eta_r.create(n)
+      MSDcorr.create(n)
+      k = 0
+      do i = 1,.dim
+         j = match(i)
+         if (j==0) cycle
+         k = k + 1
+         labels(k)  = self(i).label
+         ratio(k)   = self(i).ADP_U_iso_ratio_with(ref(j),dU)
+         S12(k)     = self(i).ADP_S12_with(ref(j),dU)
+         eta_r(k)   = self(i).ADP_eta_r_with(ref(j),dU)
+         MSDcorr(k) = self(i).ADP_MSDcorr_with(ref(j),dU)
+      end
+
+      ! Put the table
+      table.create(5)
+      table.set_column_spacing(2)
+      table(1).set_heading("ID")
+      table(1).set_values(labels)
+      table(2).set_heading("U_iso")
+      table(2).set_subhead("ratio")
+      table(2).set_values(ratio)
+      table(3).set_heading("S12")
+      table(3).set_values(S12)
+      table(4).set_heading("eta_r")
+      table(4).set_values(eta_r)
+      table(5).set_heading("MSDcorr")
+      table(5).set_values(MSDcorr)
+      table.put
+
+      ! Clean
+      table.destroy
+      MSDcorr.destroy
+      eta_r.destroy
+      S12.destroy
+      ratio.destroy
+      labels.destroy
+
+   end
+
    get_ADP2s_in_new_axes_in(U,dU,axes,cov) :: leaky
    ! Rotate the ADP2s of each atom into the frame whose axes are the columns
    ! of "axes", with esds from "cov", the covariance matrix of all the

@@ -152,6 +152,21 @@ scfdata= {
 The equations, how they relate to Dyall's elimination of the small component, the
 routines and the checks are in [`REPORT_ON_RELATIVITY.md`](REPORT_ON_RELATIVITY.md).
 
+## Comparing ADPs with a reference structure
+
+After `process_CIF`, the keyword below reads a second CIF, usually the neutron
+structure, and prints for each atom with the same label the ratio of the
+isotropic ADPs, the similarity index S12 of Whitten and Spackman, the rescaled
+overlapping coefficient $`\eta_r`$ of Chodkiewicz et al. (2024) and MSDcorr of
+Chodkiewicz and Wozniak (2025). A second table repeats them after Blessing's
+correction to the reference ADPs.
+
+```
+CIF= { file_name= xray.cif }
+process_CIF
+put_ADP_comparison_with_CIF= { file_name= neutron.cif }
+```
+
 ## The programs
 
 | Path | Program |
