@@ -764,6 +764,39 @@ Holding neighbours fixed makes a molecule stiffer than it is in the crystal, whe
 too. So, in the classical limit, the harmonic amplitudes (6) from (17) are lower bounds to the
 crystal's.
 
+A Hessian computed in a cluster gives the same soft modes. The cluster is the molecule and its six
+hydrogen-bonded neighbours: the four of the other orientation and its two translates along
+$`c`$. It is computed with B3LYP/def2-TZVP, RI-J and COSX, in Tonto's cluster charges. The block of
+the central molecule comes from central differences of gradients, with a step of 0.005 bohr and the
+neighbours held fixed. The cluster is at the HAR geometry, which is not a minimum. Every bond
+there would lengthen to lower the energy, the N–H bonds most, with
+$`\partial E/\partial r = -0.012`$ hartree/bohr. Away from a minimum, the Cartesian Hessian has a
+term that is first order in the gradient:
+
+```math
+\mathbf{H}_x = \mathbf{B}^\mathsf{T}\mathbf{H}_q\mathbf{B} + \sum_q g_q\,\frac{\partial^2 q}{\partial\mathbf{x}\,\partial\mathbf{x}^\mathsf{T}} , \qquad (18)
+```
+
+where $`q`$ are internal coordinates, $`\mathbf{B} = \partial q/\partial\mathbf{x}`$, and
+$`g_q = \partial E/\partial q`$ is the gradient along each internal coordinate. For a bond of length $`r`$
+the term adds $`g_r/r`$ to the curvature at right angles to the bond. It is negative for a
+compressed bond, which then gives way sideways more easily. For the N–H bonds it is
+$`-0.0065`$ hartree/bohr², more than the whole curvature of the lowest mode as computed. The
+term was removed using redundant internal coordinates: the seven bonds, the nine bond angles and
+the sines of the eight dihedrals. Their gradient is $`\mathbf{g}_q = (\mathbf{B}^\mathsf{T})^{+}\mathbf{g}_x`$,
+where $`^{+}`$ is the pseudo-inverse, and their second derivatives are found by finite differences.
+The internal frequencies of the three blocks, all projected at the HAR geometry, are:
+
+| block | internal frequencies /cm⁻¹ |
+|---|---|
+| cluster, as computed | 253, 332, 493, 535, 571, 681 |
+| cluster, gradient term removed | 521, 567, 569, 592, 622, 771 |
+| periodic, (17) | 516, 573, 574, 579, 635, 773 |
+
+After the gradient term is removed, the cluster's six softest modes match the periodic block's
+in shape, with overlaps of 0.93–1.00. The two NH₂ wags come in the other order: in the
+cluster, the wag with the two groups moving opposite is the softer one.
+
 The stiff-mode ADPs at 123 K, all 18 internal modes in $`U^{\rm high}`$, frequencies unscaled:
 
 | atom | U^high, U_iso /Å² |
@@ -1216,8 +1249,9 @@ density into atoms. The theory, keywords, procedures and results are in
   $`(\mathbf{t}, \boldsymbol\lambda, Q_1, \dots, Q_K)`$, it gives a full harmonic $`\Sigma^0`$. Its
   off-diagonal elements would replace the target 0 of the cross-term restraint (§2.4), and the width
   $`f_\rho`$ could come from how much they change from one environment to another.
-- A Hessian of the central molecule in a cluster of its neighbours, with the cluster charges
-  around it, in place of the periodic one.
+- The cluster Hessian (18) at a cluster geometry relaxed within the mm2 site symmetry, in
+  place of the periodic one. The neighbours follow the central molecule by the crystal's symmetry
+  and the cell stays fixed, so the gradient term is gone and the block is computed at a minimum.
 
 **Anharmonic motion.** In a crystal the soft modes are anharmonic, and this matters most for
 their amplitudes. Where the potential flattens away from the minimum, a mode's amplitude is
