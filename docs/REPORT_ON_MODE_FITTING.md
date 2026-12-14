@@ -791,11 +791,30 @@ The internal frequencies of the three blocks, all projected at the HAR geometry,
 |---|---|
 | cluster, as computed | 253, 332, 493, 535, 571, 681 |
 | cluster, gradient term removed | 521, 567, 569, 592, 622, 771 |
+| cluster, term removed, with the cross terms to $`A \pm \mathbf{c}`$ | 532, 580, 585, 589, 608, 767 |
 | periodic, (17) | 516, 573, 574, 579, 635, 773 |
 
 After the gradient term is removed, the cluster's six softest modes match the periodic block's
 in shape, with overlaps of 0.93–1.00. The two NH₂ wags come in the other order: in the
 cluster, the wag with the two groups moving opposite is the softer one.
+
+The same runs give the cluster's analogue of (17) along $`c`$. Each run displaces one atom of $`A`$
+and gives the gradient on every atom of the cluster. So it gives the cross blocks
+$`\mathbf{\Phi}(A\mathbf{0}; A\pm\mathbf{c})`$ as well as $`\mathbf{\Phi}(A\mathbf{0}; A\mathbf{0})`$. Adding them,
+
+```math
+\mathbf{H}_{AA}^{\rm cl} = \mathbf{\Phi}(A\mathbf{0}; A\mathbf{0}) - \mathbf{K}
++ \mathbf{\Phi}(A\mathbf{0}; A{+}\mathbf{c}) + \mathbf{\Phi}(A\mathbf{0}; A{-}\mathbf{c}) , \qquad (19)
+```
+
+lets the two hydrogen-bonded translates move with $`A`$, as in (17). Here $`\mathbf{K}`$ is the gradient
+term of (18). The blocks of the neighbours themselves are not needed. The four molecules of the other
+orientation stay fixed, as in (17). In the crystal, $`\mathbf{\Phi}(A{+}\mathbf{c}; A\mathbf{0})`$
+equals $`\mathbf{\Phi}(A\mathbf{0}; A{-}\mathbf{c})`$ by translation, but in the cluster the two differ by
+up to 31 % of their largest element, because each translate sits at the cluster's edge. Their sum is
+symmetric to 5 % and was symmetrised. The cross terms raise the wag with the groups together from
+567 to 589 cm⁻¹, further from the periodic block. So the different order of the wags does not
+come from holding the translates fixed.
 
 The stiff-mode ADPs at 123 K, all 18 internal modes in $`U^{\rm high}`$, frequencies unscaled:
 
