@@ -4817,6 +4817,41 @@ needs only an x86 branch.
 
 # Science and features
 
+## FIRST, before the TFVC reruns: a final calculation at the refined positions; then a writer of the QCr form-factor table (2026-12-15)
+
+Raised by Dylan on 2026-12-15, from the keyword `write_atom_form_factors` (merged that day from
+`atom-ff-output`). Specification: `docs/REPORT_ON_QCR_DEPOSITION_FORMAT.md` §5.9.
+
+**The fault.** A Hirshfeld atom refinement makes the densities and form factors at the positions
+of one cycle and then shifts the atoms (`MOLECULE.HAR:LS_fit_Hirshfeld_atoms` ends with
+`prepare_SCF_at_new_geometry`). At the end of a refinement the form factors, GoF and
+uncertainties therefore belong to the positions before the last shift, not to the positions
+written to the CIF. Dylan knows of no final step that recalculates them, and none was found in a
+first look at `molecule.har.foo`; the outer loop has not been read through.
+
+**To do, in order.**
+
+1. After the last cycle, calculate once more at the final positions: density, form factors,
+   structure factors, agreement statistics, least-squares matrix and covariance, without
+   shifting the parameters. Print the shift this calculation would have made, as the evidence of
+   convergence (`_refine_ls.shift_over_su_max`). The statistics and uncertainties in the CIF are
+   then those of this calculation.
+2. A check, and a test: the printed statistics are reproduced from the written form factors and
+   the final parameters.
+3. The writer of `QCR_ATOMIC_FORM_FACTOR_TABLE`: an HDF5 array and its CIF2 items, starting from
+   `write_atom_form_factors`, which writes the same numbers as one Fortran binary file per atom.
+   First confirm, on the `<tag>-SFs` files, the sign of the exponent and the phase origin against
+   eq. (3) of the report, and the order of the symmetry-related reflections
+   (`CRYSTAL:make_unique_X_SF_k_pts`).
+
+**Priority (Dylan, 2026-12-15): steps 1 and 2 come first, before the reruns for the TFVC paper.**
+Step 1 changes the numbers a refinement prints, by what the last shift did, so the references of
+the refinement tests need blessing again (on achari2). The order is: steps 1 and 2; the whole
+suite (`short long hart`, 106 tests) passing on the Mac and on achari2 with the new references;
+then the tag, the final binary and the reruns. Step 3, the writer, is not needed for the reruns.
+The paper's tracker carries the same row, first in its rerun phase.
+
+
 ## Density tables: what is left after the new table (2026-10-12)
 
 **Register row:** *Tidy `interpolator.foo`, and move the Slater and Coppens bases to the new
