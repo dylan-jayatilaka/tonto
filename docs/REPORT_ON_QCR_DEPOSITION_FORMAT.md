@@ -508,12 +508,23 @@ refinement carries them as a further dimension of the array.
 | `.array_id` | the array, in electrons: atoms × reflections × 2 (real and imaginary parts), or atoms × reflections × symmetry operations × 2 |
 | `.atom_site_labels` | list: the order of the atoms in the array |
 | `.reflection_order` | `as-refln-loop`, or the name of an array of indices $`h\,k\,l`$ |
-| `.symmetry_expanded` | `yes`: the array has the dimension of symmetry operations, and the entry for operation $`S`$ is $`f_A(\mathbf{R}_S^{\mathrm T}\mathbf{h})`$; `no`: the values are at $`\mathbf{h}`$ only |
+| `.symmetry_expanded` | `yes`: the array has the dimension of symmetry operations, and the entry for operation $`S`$ is $`f_A(\mathbf{R}_S^{\mathrm T}\mathbf{h})`$; `no`: the values are at $`\mathbf{h}`$ only, allowed for spherical atoms or a table of every atom in the cell |
 | `.symmetry_operation_ids` | list, when expanded: the order of the operations in the array, as `_space_group_symop.id` of the standard block |
 | `.phase_origin` | `atom`, as in eq. (3); or `cell`, where $`\mathbf{r}_A`$ is left out of eq. (3) and the phase factor of the unmoved atom is already in the value |
 | `.frame` | `cartesian` (section 5.3) or `crystal`: the orientation of the atom the values refer to |
 | `.includes_core` | `yes`; or `no` with the core source named, for a valence-only density |
 | `.number_of_atoms`, `.number_of_reflections`, `.number_of_symmetry_operations` | R |
+
+**When the table need not be expanded.** The value `no` is allowed in two cases only. For a
+spherical atom, $`f_A(\mathbf{R}_S^{\mathrm T}\mathbf{h}) = f_A(\mathbf{h})`$, and the
+dimension of symmetry operations would repeat the same numbers; this covers spherical atoms
+other than the independent atoms, whose form factors are tabulated and need no table. For a
+table that lists every atom of the unit cell, each symmetry image is an atom of its own, and the
+sum over $`S`$ in eq. (4) is already the sum over atoms. An aspherical table of the asymmetric
+unit must be expanded: its values at $`\mathbf{h}`$ alone cannot give those at
+$`\mathbf{R}_S^{\mathrm T}\mathbf{h}`$. A table whose reflection list already holds every
+symmetry equivalent, as a `.tsc` file does, is written with `.reflection_order` naming that
+list.
 
 **The form factors belong to the deposited structure.** In a refinement the densities are made
 at the positions of one cycle and the atoms are then shifted, so the form factors of the last
@@ -529,6 +540,23 @@ refinement had converged.
 any program can recalculate the structure factors by eq. (4) and must find the deposited
 agreement statistics, covariance and shifts. The form factors are held fixed in this. A
 refinement that moves the atoms further needs new densities, and so level 2 or level 3.
+
+**Why the table is deposited, although it can be recalculated.** The form factors follow
+from the density of level 2, but recalculating them needs the basis set, the density matrix,
+the integration grid and the partition of the density, each as the original program
+implemented them. With the table, a checking program needs no quantum-chemical code: eq. (4)
+alone recalculates the structure factors and the deposited statistics, in seconds, the same
+way for every method. The table also lets a later study refine again with the form factors
+fixed, with other weights, another extinction or thermal model, or a subset of the
+reflections, at no quantum-chemical cost.
+
+**Its size.** The array holds atoms × reflections × symmetry operations × 2 numbers. For 30
+atoms, 10 000 reflections and the 4 operations of $`P2_1/c`$ that is 19 MB in double
+precision; for 50 atoms and 50 000 reflections, 160 MB. Single precision, seven significant
+figures, is ample for form factors and halves these. A million deposits of 10 to 20 MB need 10
+to 20 TB, which is modest: a single set of raw diffraction images is 1 to 10 GB. The table is
+nevertheless the largest item of a deposit, about ten times the density matrix or the
+molecular orbitals of the same molecule.
 
 The same values as text, without the items above, are what Olex2, DiSCaMB and Jana exchange as
 a `.tsc` file. Such a file may be deposited beside the array as a convenience; the array and
