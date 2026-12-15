@@ -134,7 +134,7 @@ made it; the second wherever a representation exists for the program.
 
 | level | what is deposited | what it allows |
 |---|---|---|
-| 1. Form factors | the form factor of every atom of the asymmetric unit at every reflection (section 5.9) | the refinement repeated exactly, with any program |
+| 1. Form factors | the form factor of every atom of the asymmetric unit at every reflection (section 5.9) | the structure factors, the agreement statistics and the uncertainties recalculated exactly, with any program |
 | 2. Density or wavefunction | the basis set and orbitals of a molecular or periodic calculation, or the density on a grid (sections 5.5, 5.6, 5.12) | the form factors recalculated |
 | 3. Recipe | every setting of sections 5.2 and 5.4, and the program's input in full | the calculation repeated |
 
@@ -466,24 +466,73 @@ zero for a neutral crystal.
 
 ### 5.9 The table of atomic form factors
 
-Level 1. The form factor of each atom of the asymmetric unit at each reflection, as used in the
-last cycle of the refinement: the Fourier transform of the atom's static density, without its
-thermal motion and without anomalous scattering.
+Level 1. The form factor of each atom of the asymmetric unit at each reflection, calculated at
+the deposited positions: the Fourier transform of the atom's static density, without its thermal
+motion and without anomalous scattering.
+
+**Definition.** For atom $`A`$ with static density $`\rho_A`$ and nucleus at the Cartesian
+position $`\mathbf{r}_A`$, the form factor at the reflection with indices $`\mathbf{h}`$ is
+
+```math
+f_A(\mathbf{h}) = \int \rho_A(\mathbf{r})\,
+   \exp\left[\,i\,\mathbf{k}\cdot(\mathbf{r}-\mathbf{r}_A)\right] d\mathbf{r} ,
+   \qquad \mathbf{k} = 2\pi\,(\mathbf{M}^{-1})^{\mathrm T}\mathbf{h} , \qquad (3)
+```
+
+where $`\mathbf{M}`$ is the matrix of eq. (1) and $`\mathbf{k}`$ is the scattering vector in
+the Cartesian axes. The exponent has the positive sign, as the structure factor has in
+*International Tables for Crystallography*. The phase is measured from the atom's own nucleus,
+so the value does not change when the atom is moved without being rotated.
+
+**Symmetry equivalents.** The structure factor needs each atom's form factor at the symmetry
+images of a reflection as well as at the reflection itself. For the symmetry operation $`S`$
+with rotation matrix $`\mathbf{R}_S`$ and translation $`\mathbf{t}_S`$ on the crystal axes,
+
+```math
+F(\mathbf{h}) = \sum_A o_A \sum_S f_A(\mathbf{R}_S^{\mathrm T}\mathbf{h})\;
+   T_{A,S}(\mathbf{h})\,
+   \exp\left[\,2\pi i\,\mathbf{h}\cdot(\mathbf{R}_S\mathbf{x}_A+\mathbf{t}_S)\right] , \qquad (4)
+```
+
+where $`\mathbf{x}_A`$ is the fractional position of the atom, $`o_A`$ its occupancy, with the
+factor for a special position, and $`T_{A,S}`$ the thermal factor of its image under $`S`$. The
+table holds $`f_A`$ and nothing else of eq. (4): the program that reads it supplies the
+positions, the occupancies and the thermal factors. The reflections $`\mathbf{R}_S^{\mathrm
+T}\mathbf{h}`$ are in general not in the list of measured reflections, so a table for
+refinement carries them as a further dimension of the array.
 
 `QCR_ATOMIC_FORM_FACTOR_TABLE`:
 
 | item | meaning |
 |---|---|
-| `.array_id` | the array: atoms × reflections × 2 (real and imaginary parts), in electrons |
+| `.array_id` | the array, in electrons: atoms × reflections × 2 (real and imaginary parts), or atoms × reflections × symmetry operations × 2 |
 | `.atom_site_labels` | list: the order of the atoms in the array |
 | `.reflection_order` | `as-refln-loop`, or the name of an array of indices $`h\,k\,l`$ |
+| `.symmetry_expanded` | `yes`: the array has the dimension of symmetry operations, and the entry for operation $`S`$ is $`f_A(\mathbf{R}_S^{\mathrm T}\mathbf{h})`$; `no`: the values are at $`\mathbf{h}`$ only |
+| `.symmetry_operation_ids` | list, when expanded: the order of the operations in the array, as `_space_group_symop.id` of the standard block |
+| `.phase_origin` | `atom`, as in eq. (3); or `cell`, where $`\mathbf{r}_A`$ is left out of eq. (3) and the phase factor of the unmoved atom is already in the value |
 | `.frame` | `cartesian` (section 5.3) or `crystal`: the orientation of the atom the values refer to |
-| `.symmetry_expanded` | whether values are given for the unique reflections only or for all their equivalents |
 | `.includes_core` | `yes`; or `no` with the core source named, for a valence-only density |
-| `.number_of_atoms`, `.number_of_reflections` | R |
+| `.number_of_atoms`, `.number_of_reflections`, `.number_of_symmetry_operations` | R |
 
-The same table as text is what Olex2, DiSCaMB and Jana exchange as a `.tsc` file, and such a
-file may be deposited beside the array. The category is named for what it holds.
+**The form factors belong to the deposited structure.** In a refinement the densities are made
+at the positions of one cycle and the atoms are then shifted, so the form factors of the last
+cycle belong to positions that differ, by the last shift, from those in the CIF. A deposit does
+not hold such a table. After the last cycle the program calculates the densities and the form
+factors once more at the final positions, and with them the structure factors, the agreement
+statistics, the least-squares matrix and the covariance of section 5.10, without shifting the
+parameters again. Everything deposited then refers to one structure. The shifts that this last
+calculation would have made are deposited as `_refine_ls.shift_over_su_max`, and show that the
+refinement had converged.
+
+**What the table allows.** With the deposited positions, thermal parameters and form factors,
+any program can recalculate the structure factors by eq. (4) and must find the deposited
+agreement statistics, covariance and shifts. The form factors are held fixed in this. A
+refinement that moves the atoms further needs new densities, and so level 2 or level 3.
+
+The same values as text, without the items above, are what Olex2, DiSCaMB and Jana exchange as
+a `.tsc` file. Such a file may be deposited beside the array as a convenience; the array and
+its items are the record.
 
 ### 5.10 Refinement, parameters and covariance
 
@@ -533,7 +582,7 @@ Reused from the core dictionary: `_refine_ls.structure_factor_coef`, `.matrix_ty
 The matrix is
 
 ```math
-\mathbf{C} = S^2 \left(\mathbf{A}^{\mathrm T}\mathbf{W}\mathbf{A}\right)^{-1} , \qquad (3)
+\mathbf{C} = S^2 \left(\mathbf{A}^{\mathrm T}\mathbf{W}\mathbf{A}\right)^{-1} , \qquad (5)
 ```
 
 where $`\mathbf{A}`$ holds the derivatives of the calculated structure factors with respect to
@@ -867,10 +916,10 @@ the raw frames.
 | 5 | Unmerged data: the scatter of equivalent reflections agrees with their stated uncertainties and with the merging statistics; intensities respect the limit that counting statistics set | A | invented uncertainties; a merged list with no measurement behind it | simulated unmerged data with a proper error model |
 | 6 | Rigid-bond test, ADP ratios, residual density at atoms, unusual distances | A | a replaced element | a consistent fabrication |
 | 7 | Covariance matrix: symmetric, positive definite, plausible condition number; its diagonal reproduces the stated uncertainties; correlations required by symmetry are present | A | invented uncertainties | a matrix from another refinement |
-| 8 | Orbitals and density matrix: orbitals orthonormal over the overlap; eq. (2) reproduces a deposited density matrix; eqs. (4) and (5) below | A | a damaged matrix; a matrix read in the wrong basis-function order | a valid matrix from another method |
+| 8 | Orbitals and density matrix: orbitals orthonormal over the overlap; eq. (2) reproduces a deposited density matrix; eqs. (6) and (7) below | A | a damaged matrix; a matrix read in the wrong basis-function order | a valid matrix from another method |
 | 9 | Structure factors recalculated from the density matrix, basis set, partition and grid | B | calculated values or R factors that do not follow from the model | fabricated observations |
 | 10 | The wavefunction calculation repeated from the geometry, method, basis set and surroundings; energy and density matrix compared within a stated tolerance | B | a method or basis set other than the one stated | nothing of the measured half |
-| 11 | The least-squares matrix rebuilt and inverted, eq. (3), and compared with the deposited covariance | B | uncertainties that do not follow from the data | |
+| 11 | The least-squares matrix rebuilt and inverted, eq. (5), and compared with the deposited covariance | B | uncertainties that do not follow from the data | |
 | 12 | The frames integrated again and compared with the deposited intensities | C | intensities not derived from the frames | synthetic frames |
 | 13 | Items that say the same thing twice agree: the wavelength with the dispersion corrections and with any embedded refinement instructions; the temperature with the size of the ADPs; the cell volume with the temperature; the formula with the list of atoms; the electrons and charge of each calculation with its atoms | A | a temperature or wavelength recorded wrongly; a file assembled from two refinements | values that are wrong consistently |
 | 14 | Completeness of the model: every atom has a chemically possible number of bonded neighbours; no empty space large enough for a solvent molecule (40 Å³) is left unexplained; no higher space group fits the atoms; disorder is declared | A | missing hydrogen atoms; solvent left out; a space group that is too low | a complete model of the wrong compound |
@@ -879,16 +928,16 @@ For a restricted density matrix $`\mathbf P`$ with overlap matrix $`\mathbf S`$ 
 $`N`$ electrons, check 8 is
 
 ```math
-\mathrm{tr}\,(\mathbf{P}\mathbf{S}) = N , \qquad \mathbf{P}^{\mathrm T} = \mathbf{P} , \qquad (4)
+\mathrm{tr}\,(\mathbf{P}\mathbf{S}) = N , \qquad \mathbf{P}^{\mathrm T} = \mathbf{P} , \qquad (6)
 ```
 
 and, for a matrix from a single determinant,
 
 ```math
-\mathbf{P}\mathbf{S}\mathbf{P} = 2\,\mathbf{P} . \qquad (5)
+\mathbf{P}\mathbf{S}\mathbf{P} = 2\,\mathbf{P} . \qquad (7)
 ```
 
-For an unrestricted matrix eq. (5) holds for each spin without the factor two, and for a general
+For an unrestricted matrix eq. (7) holds for each spin without the factor two, and for a general
 matrix for the whole $`2n \times 2n`$ matrix, which is Hermitian. A matrix that is not from a
 single determinant has occupation numbers between zero and two instead.
 
