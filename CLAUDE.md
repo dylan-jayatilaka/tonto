@@ -282,8 +282,8 @@ build/test run** (§11). A test passes by the **loose** criterion in `scripts/te
 (every number within 0.2%, or within 2 in the last printed digit), not by exact match.
 
 **Quote a score with the suites it counted**, or it cannot be compared with the next one:
-`short long hart` is **106** tests (68 + 33 + 5, by `ctest -N -L`) and is what
-`ci-full-suite.yml` runs; the four suites `short long cx rgbi` are **146**. The last full-suite run at
+`short long hart` is **159** tests (91 + 62 + 6, by `ctest -N -L`) and is what
+`ci-full-suite.yml` runs; the four suites `short long cx rgbi` are **199**. The last full-suite run at
 gfortran-14 was **88/89 loose, 77 exact**, the 89th a deliberate skip — taken before
 `yq28_anharm_disp_remove_from_F_exp` was added, so it is a score out of 89. The debug (`-O0`) build
 has longstanding FP-boundary and structural failures listed in `TASKS_AND_HISTORY.md` — not translator

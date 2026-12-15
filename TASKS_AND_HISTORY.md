@@ -4817,39 +4817,63 @@ needs only an x86 branch.
 
 # Science and features
 
-## FIRST, before the TFVC reruns: a final calculation at the refined positions; then a writer of the QCr form-factor table (2026-12-15)
+## The writer of the QCr form-factor table; the final calculation is done (2026-12-15)
 
 Raised by Dylan on 2026-12-15, from the keyword `write_atom_form_factors` (merged that day from
 `atom-ff-output`). Specification: `docs/REPORT_ON_QCR_DEPOSITION_FORMAT.md` §5.9.
 
-**The fault.** A Hirshfeld atom refinement makes the densities and form factors at the positions
-of one cycle and then shifts the atoms (`MOLECULE.HAR:LS_fit_Hirshfeld_atoms` ends with
-`prepare_SCF_at_new_geometry`). At the end of a refinement the form factors, GoF and
-uncertainties therefore belong to the positions before the last shift, not to the positions
-written to the CIF. Dylan knows of no final step that recalculates them, and none was found in a
-first look at `molecule.har.foo`; the outer loop has not been read through.
+**Done, 2026-12-15, branch `final-calculation`, merged to `develop`.** A refinement made its form
+factors at the positions of one cycle and then shifted the atoms, so its GoF, R factors and errors
+belonged to the positions before the last shift. Dylan ruled that this is fixed before the reruns
+for the TFVC paper.
 
-**To do, in order.**
+- `HAR_refinement`, `fragHAR_refinement` and `IAM_refinement` end with one calculation at the
+  refined positions, with no shift applied, and print the shift that was not applied
+  (`MOLECULE.HAR:make_final_fit_statistics`, `CRYSTAL:evaluate_structure_fit`,
+  `DIFFRACTION_DATA.PUT:put_unapplied_shift`). The refinement did already make a wavefunction at
+  the final positions, but after printing its results and without using it.
+- A single fit (`ha_fit`) is unchanged by default and prints a note: it is the inner step that an
+  outside driver asks for, which needs only the new geometry (Dylan). With
+  `check_fit_convergence= TRUE` it evaluates only: nothing moves. That is the driver's last call,
+  made with the wavefunction at the final positions. The periodic route (`oc-crystal23`) is such
+  a fit.
+- Test `urea_rhf_STO-3G_HAR_then_check_fit_convergence`: a refinement, then an evaluate-only fit,
+  which prints the same statistics and leaves the CIFs unchanged.
+- 46 references blessed on achari2: 36 refinements and fits with a wavefunction, 10 spherical-atom
+  refinements. Only the new block, the note or the warning is added; numbers move in the last
+  printed digits (urea GoF 7.0359 to 7.0357). `short long hart`, 159 tests (91 + 62 + 6): all pass
+  on achari2 (reference build) and on the Mac (release build).
+- Four tests carry the warning that the unapplied shift is above the tolerance. Three stop early
+  on purpose and say so in their inputs (two ammonia embedding tests, `yq28_IAM_fit_plots`). The
+  fourth is the next entry.
+- SHELXL documents the same step ("followed by a structure factor calculation"); CRYSTALS and
+  olex2.refine do not say.
 
-1. After the last cycle, calculate once more at the final positions: density, form factors,
-   structure factors, agreement statistics, least-squares matrix and covariance, without
-   shifting the parameters. Print the shift this calculation would have made, as the evidence of
-   convergence (`_refine_ls.shift_over_su_max`). The statistics and uncertainties in the CIF are
-   then those of this calculation.
-2. A check, and a test: the printed statistics are reproduced from the written form factors and
-   the final parameters.
-3. The writer of `QCR_ATOMIC_FORM_FACTOR_TABLE`: an HDF5 array and its CIF2 items, starting from
-   `write_atom_form_factors`, which writes the same numbers as one Fortran binary file per atom.
-   First confirm, on the `<tag>-SFs` files, the sign of the exponent and the phase origin against
-   eq. (3) of the report, and the order of the symmetry-related reflections
-   (`CRYSTAL:make_unique_X_SF_k_pts`).
+**Found on the way.** Tonto's form factors carry the phase of the atom's position: the fit
+multiplies them by a phase factor when an atom moves (`CRYSTAL:shift_update_ff`). In the terms of
+the report they are of the `cell` kind of `.phase_origin`, not atom-centred.
 
-**Priority (Dylan, 2026-12-15): steps 1 and 2 come first, before the reruns for the TFVC paper.**
-Step 1 changes the numbers a refinement prints, by what the last shift did, so the references of
-the refinement tests need blessing again (on achari2). The order is: steps 1 and 2; the whole
-suite (`short long hart`, 106 tests) passing on the Mac and on achari2 with the new references;
-then the tag, the final binary and the reruns. Step 3, the writer, is not needed for the reruns.
-The paper's tracker carries the same row, first in its rerun phase.
+**Left: the writer** of `QCR_ATOMIC_FORM_FACTOR_TABLE`, an HDF5 array and its CIF2 items, starting
+from `write_atom_form_factors`, which writes the same numbers as one Fortran binary file per
+atom. First confirm, on the `<tag>-SFs` files, the sign of the exponent against eq. (3) of the
+report, and the order of the symmetry-related reflections (`CRYSTAL:make_unique_X_SF_k_pts`). Not
+needed for the reruns.
+
+
+## The low-memory refinement route does not converge on urea (2026-12-15)
+
+`tests/hart/urea_hart_STO-3G_disk_ffs` is the urea refinement of `urea_hart_STO-3G` with the form
+factors on disk (`use_disk_SFs`, `MOLECULE.HAR:LS_fit_HAs_disk`). It stops at its limit of cycles
+("refinement stopped: too many iterations"), and did so before the final calculation was added;
+its reference already said so. The final calculation now shows by how much: an unapplied shift of
+0.033 esd (on H1 pz) against the tolerance 0.01, where the in-memory route converges with 0.004.
+The two routes should give the same refinement.
+
+**To do.** Print the refinement table of both jobs and find the cycle where they part. Suspects:
+the design matrix is rebuilt from `.atom` each cycle in this route (see the long comments in
+`do_LS_refinement` and `LS_fit_HAs_disk`, which record two earlier faults of that kind), and the
+form factors are not symmetrized here as `CRYSTAL:symmetrize_FFs` does in memory. A fragment
+refinement uses a different on-disk route (`CRYSTAL:LS_structure_fit` without `ff`) and converges.
 
 
 ## Density tables: what is left after the new table (2026-10-12)
