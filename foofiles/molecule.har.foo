@@ -135,20 +135,24 @@ contains
          .crystal.xray_data.ref_table.put_footer
       end
 
+      ! The final calculation: wavefunctions, form factors, statistics
+      ! and errors at the refined positions, with no shift applied. The
+      ! fragments take the refined atoms first.
+      .update_atom_groups
+      .fragment_SCF(restart=TRUE,do_SFs=TRUE)
+      .make_final_fit_statistics
+      .SCF_data.set_output(TRUE) ! put back
+
       ! Final results
       if (results) then
          .crystal.put_refinement_results
+         .crystal.xray_data.put_unapplied_shift
       end
 
       ! Final bond lengths, angles, torsions, with errors
       if (output) then
          .crystal.put_bond_info_with_errors
       end
-
-      ! SCF @ final geometry: the fragments take the refined atoms first
-      .update_atom_groups
-      .fragment_SCF(restart=TRUE)
-      .SCF_data.set_output(TRUE) ! put back
 
       ! Put analysis info ...
       if (.crystal.xray_data.do_standard_plots) then
@@ -463,19 +467,24 @@ contains
          .crystal.xray_data.ref_table.put_footer
       end
 
+      ! The final calculation: wavefunction, form factors, statistics
+      ! and errors at the refined positions, with no shift applied
+      if (.crystal.xray_data.restart_HAR_with_promolecule) &
+      .promolecule_SCF
+      .SCF
+      .make_final_fit_statistics
+      .SCF_data.set_output(TRUE) ! put back
+
       ! Final results
       if (results) then
          .crystal.put_refinement_results
+         .crystal.xray_data.put_unapplied_shift
       end
 
       ! Final bond lengths, angles, torsions, with errors
       if (output) then
          .crystal.put_bond_info_with_errors
       end
-
-      ! SCF @ final geometry
-      .SCF
-      .SCF_data.set_output(TRUE) ! put back
 
       ! Put analysis info ...
       if (.crystal.xray_data.do_standard_plots) then
@@ -497,7 +506,26 @@ contains
    end
 
    HA_fit :: leaky
-   ! Do a single least-squares fit with HA form factor
+   ! Do a single least-squares fit of the positions and ADPs with the
+   ! Hirshfeld atom form factors of the wavefunction in hand.
+   !
+   ! A fit is the inner step of a refinement, and is what a program
+   ! that makes the wavefunction elsewhere (Gaussian, CRYSTAL, a
+   ! driver such as lamaGOET) asks Tonto for, once per cycle of its
+   ! own. Such a driver needs only the updated geometry, so a fit does
+   ! nothing after its last shift: its statistics and errors belong to
+   ! the parameters before that shift, and the wavefunction is not
+   ! remade. A note saying so is printed.
+   !
+   ! With check_fit_convergence= TRUE the fit evaluates only: the form
+   ! factors, statistics, covariance and errors are made at the given
+   ! positions from the given wavefunction, nothing is shifted, and the
+   ! shift a fit would have made is printed. The driver asks for this
+   ! once, after its own cycle has converged and it has made the
+   ! wavefunction at the final positions, so that the CIFs hold numbers
+   ! that all belong to those positions; the printed shift tells it
+   ! whether its cycle had converged. HAR_refinement, where Tonto makes
+   ! the wavefunction itself, always ends with the same calculation.
       self :: INOUT
 
       results :: BIN
@@ -543,9 +571,93 @@ contains
          .crystal.prune_xray_data
       end
 
+      ! Evaluate only? Nothing moves, and the CIFs are brought up to date
+      if (.crystal.xray_data.check_fit_convergence) then
+
+         .make_final_fit_statistics
+         if (results) then
+            .crystal.put_fit_results
+         end
+         .crystal.xray_data.put_unapplied_shift
+         if (output) then
+            .crystal.put_bond_info_with_errors
+         end
+         .put_CIFs
+
+         return
+
+      end
+
       ! Do the LSQ fit
       ! Header output appears inside here
       .LS_fit_Hirshfeld_atoms
+
+      ! What a fit leaves undone
+      stdout.flush
+      stdout.text("NOTE: the statistics and errors of this fit belong to the parameters")
+      stdout.text("NOTE: before its last shift, and the wavefunction was not remade.")
+      stdout.text("NOTE: For values that belong to the final positions, make the")
+      stdout.text("NOTE: wavefunction there and fit with check_fit_convergence= TRUE.")
+
+   end
+
+   make_final_fit_statistics :: leaky
+   ! Make the form factors from the wavefunction in hand, and with them
+   ! the structure factors, the agreement statistics, the covariance
+   ! and the errors of the positions and ADPs as they stand. Nothing is
+   ! shifted. The shift the normal equations ask for is left in
+   ! .crystal.xray_data, for CRYSTAL:put_unapplied_shift. For a
+   ! fragment refinement the form factors must be on disk already
+   ! (fragment_SCF with do_SFs).
+      self :: INOUT
+
+   DIE_IF(NOT .crystal.allocated, "no crystal")
+
+      ff   :: MAT{CPX}@
+      d_Fa :: MAT{REAL}@
+      GoF2_increased :: BIN
+
+      if (.crystal.partition_model=="tc-tls") then
+
+         ! Two-centre smearing: one pass of its own fit, not applied
+         .LS_fit_two_center(evaluate_only=TRUE)
+         return
+
+      else if (.crystal.xray_data.refine_fragments) then
+
+         ! Fragments: the form factors are on disk
+         .crystal.evaluate_structure_fit
+
+      else if (.crystal.xray_data.use_disk_SFs) then
+
+         ! Low memory: the design matrix an atom at a time
+         GoF2_increased = .crystal.xray_data.GoF2_increased
+         .crystal.initialize_fit_data
+         .crystal.xray_data.set_GoF2_increased(GoF2_increased)
+         .crystal.asymmetric_unit_atom.put_pADP_vector_to(.crystal.xray_data.X_fit)
+         d_Fa.create(.crystal.xray_data.reflections.dim,.crystal.asymmetric_unit_atom.no_of_pADPs)
+         .make_LS_mx(d_Fa)
+         .crystal.xray_data.solve_normal_equations(d_Fa)
+         d_Fa.destroy
+         .crystal.set_errors_from_unapplied_shifts
+
+      else
+
+         ! In memory
+         .make_atom_partition_info
+         .make_aspherical_atomic_FFs(ff)
+         .crystal.symmetrize_FFs(ff)
+         .crystal.evaluate_structure_fit(ff)
+         ff.destroy
+
+      end
+
+      ! The atoms take their errors, as after a fit. For oc-crystal23
+      ! .atom is the atom list of the XML file and is left alone.
+      if (NOT .crystal.xray_data.partition_model=="oc-crystal23") then
+         .atom = .crystal.fragment_atom
+         .crystal.asymmetric_unit_source = "tonto-refinement"
+      end
 
    end
 
@@ -2254,14 +2366,17 @@ contains
 
    end
 
-   LS_fit_two_center :: leaky
+   LS_fit_two_center(evaluate_only) :: leaky
    ! LS fit the atom positions and the TLS model to the structure
    ! factors for partition_model= tc-tls: one rigid fit with the current
    ! density matrix. There are no atomic form factors to shift here, so
    ! every cycle makes the structure factors and their derivatives
    ! again from the shell pairs, with the atoms where the last cycle
-   ! put them.
+   ! put them. If "evaluate_only" is present and TRUE, one pass is made,
+   ! its shift is not applied, and nothing is printed: the statistics
+   ! and errors are then those of the atoms as they stand.
       self :: INOUT
+      evaluate_only :: BIN, optional, IN
 
    DIE_IF(NOT .crystal.allocated, "no crystal")
    DIE_IF(NOT .SCF_data.spinorbital_genre=="r ", "tc-tls refinement is for restricted wavefunctions")
@@ -2271,11 +2386,19 @@ contains
       sf_e,dsf,dsf_rb :: VEC{CPX}@
       sf_pos,sf_sig,sf_dpos :: MAT{CPX}@
       k_pts,dF :: MAT{REAL}@
-      fitout,fitres :: BIN
+      fitout,fitres,evaluate,GoF2_increased :: BIN
       n_k,f :: INT
 
       fitout = .crystal.xray_data.show_fit_output
       fitres = .crystal.xray_data.show_fit_results
+
+      ! Evaluate only? Then no output
+      evaluate = FALSE
+      if (present(evaluate_only)) evaluate = evaluate_only
+      if (evaluate) then
+         fitout = FALSE
+         fitres = FALSE
+      end
 
       ! The k points and the density matrix
       n_k = .crystal.n_unique_SF_k_pts
@@ -2283,8 +2406,11 @@ contains
       .crystal.make_unique_X_SF_k_pts(k_pts)
       .make_r_density_mx
 
-      ! Initialise, and put the header
+      ! Initialise, and put the header. This resets the flag that says
+      ! how a refinement stopped, which an evaluation must keep.
+      GoF2_increased = .crystal.xray_data.GoF2_increased
       .crystal.start_structure_fit(fitout)
+      if (evaluate) .crystal.xray_data.set_GoF2_increased(GoF2_increased)
       sf_e.create(n_k)
       sf_pos.create(n_k,.atom.dim)
       sf_sig.create(n_k,.crystal.n_TLS_sigma)
@@ -2329,6 +2455,12 @@ contains
             .crystal.get_two_center_parameter_shifts(sf_e,sf_pos,sf_sig)
          end
 
+         ! Evaluate only? The shifts are not applied
+         if (evaluate) then
+            .crystal.set_errors_from_unapplied_shifts
+            exit
+         end
+
          ! Apply them; the basis functions move with the atoms
          dF.create(3,.crystal.n_fragment_atoms)
          .crystal.apply_parameter_shifts(dF)
@@ -2344,12 +2476,12 @@ contains
       end
 
       ! Results, and refresh the asymmetric unit
-      .crystal.finish_structure_fit(fitout,fitres)
+      if (NOT evaluate) .crystal.finish_structure_fit(fitout,fitres)
       .atom = .crystal.fragment_atom
       .crystal.asymmetric_unit_source = "tonto-refinement"
 
       ! Put final CIF
-      .put_CIFs
+      if (NOT evaluate) .put_CIFs
 
       dsf.destroy
       sf_dpos.destroy
