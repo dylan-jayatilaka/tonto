@@ -167,6 +167,42 @@ process_CIF
 put_ADP_comparison_with_CIF= { file_name= neutron.cif }
 ```
 
+## The end of a refinement, and a fit driven by another program
+
+**A refinement** (`HAR_refinement`, `fragHAR_refinement`) makes a wavefunction, fits the positions
+and ADPs with the form factors of that wavefunction, and repeats until the parameters stop
+moving. It ends with one more calculation at the refined positions: the wavefunction, the form
+factors, the structure factors, the agreement statistics, the covariance and the errors, with no
+shift applied. The printed results, the bond tables and the CIFs come from that calculation, so
+every number belongs to the positions that are written. The output shows the shift that was not
+applied, under *Final calculation at the refined positions*:
+
+```
+Unapplied max. shift/esd .......... 0.0029
+Parameter with that shift ......... O Uzz
+Tolerance for shift/esd ........... 0.0100
+```
+
+A shift above the tolerance, as after a refinement that stopped at its limit of cycles, is
+flagged with a warning.
+
+**A single fit** (`ha_fit`) is one such fit with the wavefunction in hand. It is what a program
+that makes the wavefunction elsewhere asks for, once per cycle of its own, and that program needs
+only the new positions. So a fit does nothing after its last shift: its statistics and errors
+belong to the parameters before that shift, and a note in the output says so.
+
+When the driving program's own cycle has converged, it makes the wavefunction at the final
+positions and asks for a fit with
+
+```
+crystal= { xray_data= { check_fit_convergence= TRUE } }
+ha_fit
+```
+
+The fit then evaluates only. Nothing moves; the statistics, the errors and the CIFs are made at
+the given positions from the given wavefunction; and the shift a fit would have made is printed
+as above. If that shift is above the tolerance, the driving program's cycle had not converged.
+
 ## The programs
 
 | Path | Program |
