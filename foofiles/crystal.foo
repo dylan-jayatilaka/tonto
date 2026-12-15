@@ -4774,7 +4774,7 @@ contains
 
    end
 
-   LS_structure_fit(ff,output,results) :: leaky
+   LS_structure_fit(ff,output,results,evaluate_at_end) :: leaky
    ! Least-squares fit the the positions and ADPs (pADPs) of the
    ! unique fragment atoms in .crystal.asymmetric_unit_atoms so that
    ! the Goodness of Fit (GoF) between predicted and observed
@@ -4801,10 +4801,18 @@ contains
    !   calculated (and derivatives with respect to these unique
    !   fragment atom positions and ADPs) but these parameters and
    !   shifts are later symmetry transformed into the asymmetric unit.
+   !
+   ! If "evaluate_at_end" is present and TRUE, the statistics, the
+   ! covariance and the errors are made once more after the last
+   ! shift, with the same form factors and no further shift, so that
+   ! the results belong to the fitted parameters. For form factors
+   ! that do not change with the positions, as those of spherical
+   ! atoms.
       self    :: INOUT
       ff      :: MAT{CPX}, INOUT
       output  :: BIN, IN
       results :: BIN, IN
+      evaluate_at_end :: BIN, optional, IN
 
    ENSURE(ff.dim1==.n_unique_SF_k_pts,       "ff: wrong dim1")
    ENSURE(ff.dim2==.n_asymmetric_unit_atoms, "ff: wrong dim2")
@@ -4812,6 +4820,7 @@ contains
    ENSURE(.fragment_info_made,  "no fragment info")
 
       dF :: MAT{REAL}@
+      evaluate :: BIN
 
       ! Initialise, and put the header
       .start_structure_fit(output)
@@ -4837,8 +4846,17 @@ contains
 
       end 
 
+      ! Statistics and errors at the fitted parameters, with no shift?
+      evaluate = FALSE
+      if (present(evaluate_at_end)) evaluate = evaluate_at_end
+      if (evaluate) then
+         .get_parameter_shifts(ff)
+         .set_errors_from_unapplied_shifts
+      end
+
       ! Results, and refresh the asymmetric unit
       .finish_structure_fit(output,results)
+      if (evaluate AND results) .xray_data.PUT:put_unapplied_shift
 
    end
 
@@ -4984,6 +5002,7 @@ contains
       ! The shifts, which are not applied, and the errors
       .get_parameter_shifts(ff)
       .set_errors_from_unapplied_shifts
+      .remake_asymmetric_unit_from_fragment
 
    end
 
@@ -5005,16 +5024,15 @@ contains
       ! The shifts, which are not applied, and the errors
       .get_parameter_shifts
       .set_errors_from_unapplied_shifts
+      .remake_asymmetric_unit_from_fragment
 
    end
 
    set_errors_from_unapplied_shifts :: leaky
    ! The unique fragment atom shifts in .xray_data.dX and their
    ! covariance have just been made, and are not to be applied. Put
-   ! both in the order of the asymmetric unit atoms, set the largest
-   ! shift over esd and the errors of every atom, and remake the
-   ! asymmetric unit from the fragment atoms as finish_structure_fit
-   ! does.
+   ! both in the order of the asymmetric unit atoms, and set the
+   ! largest shift over esd and the errors of every atom.
       self :: INOUT
 
       ! Shifts and covariance, for the asymmetric unit atoms
@@ -5027,7 +5045,14 @@ contains
       .asymmetric_unit_atom.set_pADP_errors_to(.xray_data.covariance_mx,.xray_data.refine_H_U_iso)
       .set_fragment_esds
 
-      ! Refresh the asymmetric unit
+   end
+
+   remake_asymmetric_unit_from_fragment :: leaky
+   ! Remake the asymmetric unit atoms and geometry from the fragment
+   ! atoms, which hold the fitted positions, ADPs and errors, as
+   ! finish_structure_fit does.
+      self :: INOUT
+
       .asymmetric_unit_atom.destroy
       .asymmetric_unit_geometry.destroy
       .asymmetric_unit_source = "tonto-ls-structure-fit"
