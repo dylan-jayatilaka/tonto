@@ -78,6 +78,21 @@ because by then it held far more than deferred items.)*
 | [Re-engineering](#re-engineering-flattening-the-object-model-and-first-class-parallelism) | Flattening the object hierarchy inside Foo, and the move to a language with first-class parallelism |
 | [Archive](#done-resolved-and-closed-archive) | Done, resolved, and won't-do — kept for the reasoning |
 
+## CLOSED 2026-12-16: inertial-axis signs fixed; macOS CI was a runner shortage
+
+- **The red macOS badges were not failures.** macOS-release, -MPI and -MPI-debug (8–10 Dec) were
+  cancelled after 15 min with "The job was not acquired by Runner": GitHub had no free
+  `macos-15` machine. These workflows run only on a timer, on `master`. A re-run usually gets a
+  machine; macOS-MPI failed to get one three times on 15 Dec.
+- **The real failure was `urea_hart_x2c-SVPall_X2C` on Linux-release at `2ea1a2a9`.** Urea lies on
+  the diagonal of its tetragonal cell, so cell axes a and b are equally close to inertial axes 2
+  and 3. `aligned_with_closest` chose between them with `maxloc`, so rounding in the last digit
+  set the axis sign, and with it the sign of U_xy in "ADP2s in inertial axis frame". Fixed in
+  `189299da`: a near-tie (within 1e-8) goes to the first reference axis. 17 urea references
+  (3 hart, 14 long) re-blessed on achari2 in `1a13f3d9`; each changed only in those signs.
+- Develop at `794507fa` passed Linux-release, -debug, -MPI, WSL-release, macOS-release and
+  macOS-debug, and `master` was fast-forwarded to it. macOS-MPI still waits for a machine.
+
 ## 2026-11-30: mode-fitting paper for Bürgi, draft due 17 December; NoMoRe compared
 
 Dylan meets Hans-Beat Bürgi on 17 or 18 December 2026 and wants a draft paper on mode fitting by
