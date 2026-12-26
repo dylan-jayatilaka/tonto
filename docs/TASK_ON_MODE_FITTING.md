@@ -1974,7 +1974,7 @@ free ADPs, $`\sigma_\mathrm{int}=0.1`$: all converge in five cycles to GoF 2.084
 with the staged run to one unit in the last printed digit.
 
 **Still open.** The rule fires a second time, at the start of cycle 2, with one mode below the
-limit: the first cycle, in which the positions also move by up to 0.04 bohr, steps to a
+limit: the first cycle steps to a
 $`\Sigma`$ that is again not that of oscillators, and the second cycle starts once more from the
 calculated ADPs. The refinement has no step control for the restraint. `ctest` not run.
 
