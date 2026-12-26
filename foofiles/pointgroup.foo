@@ -119,12 +119,14 @@ contains
       word.to_lower_case
 
       select case (word)
-      case ("}                  ")  ! exit case
-      case ("put                "); .put
-      case ("schoenflies_symbol="); .read_symbol
-      case ("schonflies_symbol= "); .read_symbol
-      case ("symbol=            "); .read_symbol
-      case default;               UNKNOWN(word)
+      case ("}                           ")  ! exit case
+      case ("put                         "); .put
+      case ("put_computed_character_check"); ::put_computed_character_check
+      case ("put_computed_character_table"); .put_computed_character_table
+      case ("schoenflies_symbol=         "); .read_symbol
+      case ("schonflies_symbol=          "); .read_symbol
+      case ("symbol=                     "); .read_symbol
+      case default;                        UNKNOWN(word)
       end
 
    end
@@ -1228,6 +1230,808 @@ contains
       
    end
 
+!  =========================================
+!  Character table from the operations alone
+!  =========================================
+
+   make_character_table_from(Rg,class_of,n_class,n_irrep,chi,irrep_dim,label,ok,axes,tol) :: selfless, leaky
+   ! Make the character table of the finite point group whose 3x3 operation
+   ! matrices are "Rg(:,:,g)", from those matrices alone, by Burnside's
+   ! class-algebra method. No point group symbol and no stored table is
+   ! used. The matrices may be in any orthogonal frame and in any order.
+   ! On return "class_of(g)" is the class of operation g, "n_class" the
+   ! number of classes, "chi(r,g)" the character of species r for
+   ! operation g, so that it can be summed with any other character over
+   ! the operations, "irrep_dim(r)" the dimension of species r and
+   ! "label(r)" its Mulliken name. A complex character and its conjugate are added to
+   ! make one real species E, so "n_irrep" may be less than "n_class".
+   ! "ok" is FALSE if the matrices are not a group to within "tol"
+   ! (default 0.001); then "chi", "irrep_dim" and "label" are not created.
+   ! "axes" has the x, y and z axes as its columns and settles the names
+   ! which depend on a frame: see "make_Mulliken_labels_from".
+      Rg :: MAT3{REAL}, IN
+      class_of :: VEC{INT}, OUT
+      n_class,n_irrep :: INT, OUT
+      chi :: MAT{REAL}@, OUT
+      irrep_dim :: VEC{INT}@, OUT
+      label :: VEC{STR}@, OUT
+      ok :: BIN, OUT
+      axes :: MAT{REAL}(3,3), optional, IN
+      tol :: REAL, optional, IN
+
+      table :: MAT{INT}(Rg.dim3,Rg.dim3)
+
+      n_class = 0
+      n_irrep = 0
+
+      ! The multiplication table and the classes
+      ::make_table_from(Rg,table,ok,tol)
+      if (NOT ok) return
+      ::make_classes_from(table,class_of,n_class)
+
+      ! The characters
+      ::make_irrep_characters_from(table,class_of,n_class,n_irrep,chi,irrep_dim,ok)
+      if (NOT ok) return
+
+      ! The names, and the species in the order of the standard tables
+      label.create(n_irrep)
+      ::make_Mulliken_labels_from(Rg,table,chi,irrep_dim,label,axes,tol)
+      ::sort_irreps_by_label(chi,irrep_dim,label)
+
+   end
+
+   make_table_from(Rg,table,ok,tol) :: selfless, PURE
+   ! Make the multiplication "table" of the 3x3 operation matrices
+   ! "Rg(:,:,g)", where Rg(:,:,table(g,h)) = Rg(:,:,g) Rg(:,:,h). Two
+   ! matrices are the same if no element differs by more than "tol"
+   ! (default 0.001). "ok" is FALSE if a product is not one of the
+   ! matrices, or if a row of the table is not a rearrangement of the
+   ! operations, as when a matrix is repeated.
+      Rg :: MAT3{REAL}, IN
+      table :: MAT{INT}, OUT
+      ok :: BIN, OUT
+      tol :: REAL, optional, IN
+
+      g,h,k,n_g :: INT
+      eps :: REAL
+      prod :: MAT{REAL}(3,3)
+      seen :: VEC{BIN}(Rg.dim3)
+
+      n_g = size(Rg,3)
+      eps = TOL(3)
+      if (present(tol)) eps = tol
+
+      ok = TRUE
+      do g = 1,n_g
+
+         ! The products of operation g with every operation
+         seen = FALSE
+         do h = 1,n_g
+            prod = matmul(Rg(:,:,g),Rg(:,:,h))
+            table(g,h) = 0
+            do k = 1,n_g
+               if (maxval(abs(Rg(:,:,k)-prod))>eps) cycle
+               table(g,h) = k
+               seen(k) = TRUE
+               exit
+            end
+         end
+
+         ! Every operation must appear once
+         if (NOT all(seen)) ok = FALSE
+
+      end
+
+   end
+
+   identity_of(table) result (res) :: selfless, PURE
+   ! Return the index of the identity in the multiplication "table": the
+   ! only operation equal to its own square. Zero if there is none.
+      table :: MAT{INT}, IN
+      res :: INT
+
+      g :: INT
+
+      res = 0
+      do g = 1,size(table,1)
+         if (table(g,g)/=g) cycle
+         res = g
+         exit
+      end
+
+   end
+
+   element_order(table,g) result (res) :: selfless, PURE
+   ! Return the order of operation "g" in the multiplication "table": the
+   ! least power of g which is the identity.
+      table :: MAT{INT}, IN
+      g :: INT, IN
+      res :: INT
+
+      k :: INT
+
+      k = g
+      res = 1
+      do while (table(k,k)/=k)
+         k = table(k,g)
+         res = res + 1
+      end
+
+   end
+
+   make_classes_from(table,class_of,n_class) :: selfless, PURE
+   ! Make "class_of(h)", the class of operation h, and the number of
+   ! classes "n_class", from the multiplication "table". Operations h and
+   ! g h g^-1 are in the same class. The classes are numbered in the
+   ! order in which their first operations occur.
+      table :: MAT{INT}, IN
+      class_of :: VEC{INT}, OUT
+      n_class :: INT, OUT
+
+      g,h,k,n_g,id :: INT
+      inv :: VEC{INT}(table.dim1)
+
+      n_g = size(table,1)
+
+      ! The inverse of each operation
+      id = ::identity_of(table)
+      do g = 1,n_g
+         do h = 1,n_g
+            if (table(g,h)==id) inv(g) = h
+         end
+      end
+
+      ! Each operation not yet in a class starts a new one
+      class_of = 0
+      n_class = 0
+      do h = 1,n_g
+         if (class_of(h)>0) cycle
+         n_class = n_class + 1
+         do g = 1,n_g
+            k = table(table(g,h),inv(g))
+            class_of(k) = n_class
+         end
+      end
+
+   end
+
+   make_class_products_from(table,class_of,cc) :: selfless, PURE
+   ! Make the class multiplication coefficients "cc(i,j,k)" in
+   !    C_i C_j = sum_k cc(i,j,k) C_k ,
+   ! where C_i is the sum of the operations in class i, from the
+   ! multiplication "table" and the class "class_of" of each operation.
+   ! cc(i,j,k) is the number of pairs x in class i and y in class j whose
+   ! product is the first operation of class k.
+      table :: MAT{INT}, IN
+      class_of :: VEC{INT}, IN
+      cc :: MAT3{INT}, OUT
+
+      x,y,z,k,n_g :: INT
+      first :: VEC{INT}(cc.dim1)
+
+      n_g = size(table,1)
+
+      ! The first operation of each class
+      do k = 1,size(cc,1)
+         do z = n_g,1,-1
+            if (class_of(z)==k) first(k) = z
+         end
+      end
+
+      ! Count the pairs
+      cc = 0
+      do x = 1,n_g
+      do y = 1,n_g
+         z = table(x,y)
+         k = class_of(z)
+         if (z/=first(k)) cycle
+         cc(class_of(x),class_of(y),k) = cc(class_of(x),class_of(y),k) + 1
+      end
+      end
+
+   end
+
+   make_class_characters_from(cc,class_size,e_class,chi,ok) :: selfless
+   ! Make the characters "chi(r,k)" of every irreducible representation r
+   ! for every class k, complex in general, from the class multiplication
+   ! coefficients "cc", the "class_size"s and the class "e_class" of the
+   ! identity, by Burnside's method. In the orthonormal basis
+   ! C_k/sqrt|C_k| multiplication by the class sum C_i has the matrix
+   !    L_i(k,j) = cc(i,j,k) sqrt(|C_k|/|C_j|) .
+   ! These matrices commute and are normal; the adjoint of L_i is the L
+   ! of the class of inverses. Their common eigenvectors, one for each r,
+   ! have components proportional to conjg(chi(r,k)) sqrt|C_k|. They are
+   ! found as the eigenvectors of one Hermitian combination
+   !    sum_i a_i (L_i + L_i^+) + i b_i (L_i - L_i^+)
+   ! with fixed coefficients a_i, b_i. The dimension d of r follows from
+   ! sum_k |C_k| |chi(r,k)|^2 = |G|. If two eigenvalues are close, other
+   ! coefficients are tried. "ok" is FALSE if this fails every time.
+      cc :: MAT3{INT}, IN
+      class_size :: VEC{INT}, IN
+      e_class :: INT, IN
+      chi :: MAT{CPX}, OUT
+      ok :: BIN, OUT
+
+      i,j,k,r,n_c,n_g,trial,sum_d2 :: INT
+      a,b,gap,norm,deg :: REAL
+      left :: MAT{REAL}(class_size.dim,class_size.dim)
+      herm,evec :: MAT{CPX}(class_size.dim,class_size.dim)
+      eval :: VEC{REAL}(class_size.dim)
+
+      n_c = size(class_size)
+      n_g = sum(class_size)
+
+      ok = FALSE
+      do trial = 1,10
+
+         ! The Hermitian combination of the class sums
+         herm = ZERO
+         do i = 1,n_c
+            do j = 1,n_c
+            do k = 1,n_c
+               left(k,j) = cc(i,j,k)*sqrt(REALIFY(class_size(k))/REALIFY(class_size(j)))
+            end
+            end
+            a = sin(sqrt(TWO)*i + trial)
+            b = sin(sqrt(THREE)*i + trial)
+            herm = herm + a*(left+transpose(left)) + IMAGIFY(b)*(left-transpose(left))
+         end
+
+         ! Its eigenvectors, wanted only if no two eigenvalues are close
+         herm.solve_hermitian_eigenproblem(eval,evec)
+         gap = ONE
+         if (n_c>1) gap = minval(eval(2:n_c)-eval(1:n_c-1))
+         if (gap<TOL(4)) cycle
+
+         ! The characters over the dimension, then the dimension
+         ok = TRUE
+         sum_d2 = 0
+         do r = 1,n_c
+            if (abs(evec(e_class,r))<TOL(8)) then
+               ok = FALSE
+               exit
+            end
+            chi(r,:) = conjg(evec(:,r)/evec(e_class,r))/sqrt(REALIFY(class_size))
+            norm = sum(class_size*abs(chi(r,:))**2)
+            deg = sqrt(n_g/norm)
+            if (abs(deg-nint(deg))>TOL(6)) ok = FALSE
+            chi(r,:) = nint(deg)*chi(r,:)
+            sum_d2 = sum_d2 + nint(deg)**2
+         end
+         if (sum_d2/=n_g) ok = FALSE
+         if (ok) exit
+
+      end
+
+   end
+
+   make_real_characters_from(chi_c,e_class,n_irrep,chi,irrep_dim) :: selfless, PURE
+   ! Make the real characters "chi(r,k)" and dimensions "irrep_dim(r)" of
+   ! the "n_irrep" real species from the complex characters "chi_c" of the
+   ! irreducible representations; "e_class" is the class of the identity.
+   ! A real character is kept; a complex one is added to its conjugate to
+   ! make one species of twice the dimension. Only the first "n_irrep"
+   ! rows of "chi" and elements of "irrep_dim" are set.
+      chi_c :: MAT{CPX}, IN
+      e_class :: INT, IN
+      n_irrep :: INT, OUT
+      chi :: MAT{REAL}, OUT
+      irrep_dim :: VEC{INT}, OUT
+
+      r,s,n_c :: INT
+      done :: VEC{BIN}(chi_c.dim1)
+
+      n_c = size(chi_c,1)
+
+      chi = ZERO
+      irrep_dim = 0
+      n_irrep = 0
+      done = FALSE
+      do r = 1,n_c
+
+         if (done(r)) cycle
+         done(r) = TRUE
+         n_irrep = n_irrep + 1
+         chi(n_irrep,:) = REALIFY(chi_c(r,:))
+         if (maxval(abs(aimag(chi_c(r,:))))<TOL(6)) cycle
+
+         ! Complex: add the conjugate species
+         do s = r+1,n_c
+            if (done(s)) cycle
+            if (maxval(abs(chi_c(s,:)-conjg(chi_c(r,:))))>TOL(6)) cycle
+            done(s) = TRUE
+            chi(n_irrep,:) = TWO*chi(n_irrep,:)
+            exit
+         end
+
+      end
+      irrep_dim(1:n_irrep) = nint(chi(1:n_irrep,e_class))
+
+   end
+
+   make_irrep_characters_from(table,class_of,n_class,n_irrep,chi,irrep_dim,ok) :: selfless, leaky
+   ! Make the real characters "chi(r,g)" of species r for operation g,
+   ! and the dimensions "irrep_dim(r)", from the multiplication "table"
+   ! and the class "class_of" of each operation, there being "n_class"
+   ! classes. "n_irrep" is the number of real species. If "ok" is FALSE the
+   ! characters could not be found and nothing is created.
+      table :: MAT{INT}, IN
+      class_of :: VEC{INT}, IN
+      n_class :: INT, IN
+      n_irrep :: INT, OUT
+      chi :: MAT{REAL}@, OUT
+      irrep_dim :: VEC{INT}@, OUT
+      ok :: BIN, OUT
+
+      g,k,n_g,e_class :: INT
+      cc :: MAT3{INT}(n_class,n_class,n_class)
+      class_size,dims :: VEC{INT}(n_class)
+      chi_c :: MAT{CPX}(n_class,n_class)
+      chi_r :: MAT{REAL}(n_class,n_class)
+
+      n_g = size(table,1)
+      n_irrep = 0
+
+      ! The class algebra
+      ::make_class_products_from(table,class_of,cc)
+      do k = 1,n_class
+         class_size(k) = count(class_of==k)
+      end
+      e_class = class_of(::identity_of(table))
+
+      ! The characters for each class
+      ::make_class_characters_from(cc,class_size,e_class,chi_c,ok)
+      if (NOT ok) return
+      ::make_real_characters_from(chi_c,e_class,n_irrep,chi_r,dims)
+
+      ! The characters for each operation
+      chi.create(n_irrep,n_g)
+      irrep_dim.create(n_irrep)
+      do g = 1,n_g
+         chi(:,g) = chi_r(1:n_irrep,class_of(g))
+      end
+      irrep_dim = dims(1:n_irrep)
+
+   end
+
+!  ==============
+!  Mulliken names
+!  ==============
+
+   symop_axis(R) result (res) :: selfless, PURE
+   ! Return the unit vector along the axis of the 3x3 operation "R": the
+   ! axis of a rotation or of a rotation-reflection, or the normal of a
+   ! mirror. Its sign is arbitrary. Zero for the identity and the
+   ! inversion.
+      R :: MAT{REAL}(3,3), IN
+      res :: VEC{REAL}(3)
+
+      rot :: MAT{REAL}(3,3)
+      k :: INT
+
+      ! The rotation part
+      rot = R
+      if (R.determinant<ZERO) rot = -R
+
+      ! No axis
+      res = ZERO
+      if (rot(1,1)+rot(2,2)+rot(3,3)>THREE-TOL(3)) return
+
+      ! The axis from the antisymmetric part; for a half turn that is
+      ! zero, and rot + 1 = 2 n n^T, for axis n
+      res = [rot(3,2)-rot(2,3), rot(1,3)-rot(3,1), rot(2,1)-rot(1,2)]
+      if (sqrt(dot_product(res,res))<TOL(3)) then
+         k = 1
+         if (rot(2,2)>rot(k,k)) k = 2
+         if (rot(3,3)>rot(k,k)) k = 3
+         res = rot(:,k)
+         res(k) = res(k) + ONE
+      end
+      res = res/sqrt(dot_product(res,res))
+
+   end
+
+   symop_name(R) result (res) :: selfless, PURE
+   ! Return the name of the kind of the 3x3 operation "R": E, i, s for a
+   ! mirror, Cn for a rotation by 1/n of a turn or Sn for such a rotation
+   ! followed by a mirror at right angles. Any other rotation is named by
+   ! the nearest whole n, so only the names of the crystallographic
+   ! operations are sure to be right.
+      R :: MAT{REAL}(3,3), IN
+      res :: STR
+
+      tr,phi :: REAL
+      n :: INT
+
+      tr = R(1,1) + R(2,2) + R(3,3)
+      if (R.determinant>ZERO) then
+         phi = acos(max(-ONE,min(ONE,HALF*(tr-ONE))))
+         n = nint(TWO*PI/max(phi,TOL(3)))
+         if (phi<TOL(3)) then; res = "E"
+         else;                 res = "C"//trim(n.to_str)
+         end
+      else
+         phi = acos(max(-ONE,min(ONE,HALF*(tr+ONE))))
+         n = nint(TWO*PI/max(phi,TOL(3)))
+         if      (phi<TOL(3))    then; res = "s"
+         else if (phi>PI-TOL(3)) then; res = "i"
+         else;                         res = "S"//trim(n.to_str)
+         end
+      end
+
+   end
+
+   find_Mulliken_symops(Rg,table,cubic,three_C2,g_main,m_main,g_inv,g_sh,g_two,g_C2,g_cub,axes,tol) :: selfless, PURE
+   ! Find the operations among the 3x3 matrices "Rg", with multiplication
+   ! "table", whose characters give the Mulliken names. An index is zero
+   ! if there is no such operation.
+   ! . "cubic" ..... there is more than one axis of order three or more
+   ! . "three_C2" .. three two-fold axes and no four-fold rotation-
+   !                 reflection, i.e. D2 or D2h
+   ! . "g_main" .... the rotation by 1/n of a turn about the main axis,
+   !                 the proper axis of highest order n; or, where there
+   !                 is no inversion and no horizontal mirror, the
+   !                 rotation-reflection S_2n about it; the identity if
+   !                 there is no axis
+   ! . "m_main" .... the order of "g_main"
+   ! . "g_inv" ..... the inversion
+   ! . "g_sh" ...... the mirror at right angles to the main axis; the
+   !                 mirror of Cs
+   ! . "g_two" ..... a two-fold axis at right angles to the main axis, or
+   !                 if there is none, a mirror containing the main axis
+   ! . "g_C2" ...... for "three_C2", the three two-fold axes
+   ! . "g_cub" ..... for "cubic", a C4; else an S4; else in an icosahedral
+   !                 group a C5
+   ! Where there is a choice it is made with "axes", which has the x, y
+   ! and z axes as columns: "g_two" is the two-fold axis nearest x, or
+   ! the mirror most nearly containing x, and "g_C2" are the axes nearest
+   ! z, y and x in that order. Without "axes" the first operations found
+   ! are taken.
+      Rg :: MAT3{REAL}, IN
+      table :: MAT{INT}, IN
+      cubic,three_C2 :: BIN, OUT
+      g_main,m_main,g_inv,g_sh,g_two,g_cub :: INT, OUT
+      g_C2 :: VEC{INT}(3), OUT
+      axes :: MAT{REAL}(3,3), optional, IN
+      tol :: REAL, optional, IN
+
+      g,h,k,n_g,n_max,n_axes,g_top,g_s4 :: INT
+      eps,ovl,best :: REAL
+      new :: BIN
+      zaxis :: VEC{REAL}(3)
+      proper,mirror,top :: VEC{BIN}(Rg.dim3)
+      order :: VEC{INT}(Rg.dim3)
+      tr :: VEC{REAL}(Rg.dim3)
+      axis :: MAT{REAL}(3,Rg.dim3)
+
+      n_g = size(Rg,3)
+      eps = TOL(3)
+      if (present(tol)) eps = tol
+
+      ! The kind of each operation
+      do g = 1,n_g
+         proper(g) = Rg(:,:,g).determinant>ZERO
+         order(g) = ::element_order(table,g)
+         axis(:,g) = ::symop_axis(Rg(:,:,g))
+         tr(g) = Rg(1,1,g) + Rg(2,2,g) + Rg(3,3,g)
+      end
+      mirror = NOT proper AND order==2 AND tr>ZERO
+
+      ! The inversion, and a four-fold rotation-reflection
+      g_inv = 0
+      g_s4 = 0
+      do g = n_g,1,-1
+         if (proper(g)) cycle
+         if (order(g)==2 AND tr(g)<-TWO) g_inv = g
+         if (order(g)==4) g_s4 = g
+      end
+
+      ! The rotations by 1/n of a turn of highest order n, and the
+      ! number of different axes they have
+      n_max = maxval(order,mask=proper)
+      top = proper AND order==n_max AND abs(tr-ONE-TWO*cos(TWO*PI/n_max))<eps
+      n_axes = 0
+      g_top = 0
+      do g = 1,n_g
+         if (NOT top(g)) cycle
+         if (g_top==0) g_top = g
+         new = TRUE
+         do h = 1,g-1
+            if (NOT top(h)) cycle
+            if (abs(dot_product(axis(:,g),axis(:,h)))>ONE-eps) new = FALSE
+         end
+         if (new) n_axes = n_axes + 1
+      end
+
+      ! The kind of group, and the main axis. With three two-fold axes
+      ! and an S4 the main axis is that of the S4.
+      cubic = n_max>=3 AND n_axes>1
+      three_C2 = n_max==2 AND n_axes>1 AND g_s4==0
+      zaxis = axis(:,g_top)
+      if (n_max==2 AND n_axes>1 AND g_s4>0) zaxis = axis(:,g_s4)
+
+      g_main = 0
+      m_main = 0
+      g_sh = 0
+      g_two = 0
+      g_C2 = 0
+      g_cub = 0
+
+      if (cubic) then
+
+         ! A C4, else an S4, else a C5
+         do g = n_g,1,-1
+            if (top(g) AND n_max>=4) g_cub = g
+         end
+         if (g_cub==0) g_cub = g_s4
+
+      else if (three_C2) then
+
+         ! The two-fold axes as found, or those nearest z, y and x
+         k = 0
+         do g = 1,n_g
+            if (NOT top(g)) cycle
+            k = k + 1
+            g_C2(k) = g
+         end
+         if (present(axes)) then
+            do k = 1,3
+               best = -ONE
+               do g = 1,n_g
+                  if (NOT top(g)) cycle
+                  ovl = abs(dot_product(axis(:,g),axes(:,4-k)))
+                  if (ovl<=best) cycle
+                  best = ovl
+                  g_C2(k) = g
+               end
+            end
+         end
+
+      else
+
+         ! The main rotation
+         m_main = n_max
+         do g = n_g,1,-1
+            if (NOT top(g)) cycle
+            if (n_max>1 AND abs(dot_product(axis(:,g),zaxis))<ONE-eps) cycle
+            g_main = g
+         end
+
+         ! The horizontal mirror; in Cs the only mirror
+         do g = n_g,1,-1
+            if (NOT mirror(g)) cycle
+            if (n_max>1 AND abs(dot_product(axis(:,g),zaxis))<ONE-eps) cycle
+            g_sh = g
+         end
+
+         ! S_2n replaces C_n if there is no inversion or horizontal mirror
+         if (g_inv==0 AND g_sh==0 AND n_max>1) then
+            do g = 1,n_g
+               if (proper(g)) cycle
+               if (order(g)/=2*n_max) cycle
+               if (abs(tr(g)+ONE-TWO*cos(PI/n_max))>eps) cycle
+               if (abs(dot_product(axis(:,g),zaxis))<ONE-eps) cycle
+               g_main = g
+               m_main = 2*n_max
+               exit
+            end
+         end
+
+         ! A two-fold axis at right angles to the main axis
+         best = -ONE
+         do g = 1,n_g
+            if (NOT (proper(g) AND order(g)==2)) cycle
+            if (abs(dot_product(axis(:,g),zaxis))>eps) cycle
+            ovl = ZERO
+            if (present(axes)) ovl = abs(dot_product(axis(:,g),axes(:,1)))
+            if (ovl<=best) cycle
+            best = ovl
+            g_two = g
+         end
+
+         ! Or else a mirror containing the main axis
+         if (g_two==0 AND n_max>1) then
+            do g = 1,n_g
+               if (NOT mirror(g)) cycle
+               if (abs(dot_product(axis(:,g),zaxis))>eps) cycle
+               ovl = ZERO
+               if (present(axes)) ovl = ONE - abs(dot_product(axis(:,g),axes(:,1)))
+               if (ovl<=best) cycle
+               best = ovl
+               g_two = g
+            end
+         end
+
+      end
+
+   end
+   make_Mulliken_labels_from(Rg,table,chi,irrep_dim,label,axes,tol) :: selfless, PURE
+   ! Make the Mulliken name "label(r)" of each species r of the group of
+   ! 3x3 operation matrices "Rg" with multiplication "table", from its
+   ! characters "chi(r,g)" and dimension "irrep_dim(r)". The rules are
+   ! those of the standard tables (Cotton; Altmann and Herzig):
+   ! . Letter: A or B for dimension one, E for two, T for three, G and H
+   !   for four and five. B if the character of the main rotation is -1:
+   !   the rotation by 1/n of a turn about the proper axis of highest
+   !   order n, or the S_2n about it in groups with no inversion and no
+   !   horizontal mirror (S4, D2d). With three two-fold axes (D2, D2h) A
+   !   has +1 for all of them.
+   ! . g or u by the inversion; else ' or '' by the horizontal mirror.
+   ! . Number, given only where two names would otherwise be the same:
+   !   A and B get 1 or 2 by the character +1 or -1 of a two-fold axis at
+   !   right angles to the main axis, or with no such axis, of a mirror
+   !   containing the main axis. E gets k where its character for the
+   !   main rotation is 2 cos(2 pi k/m), m being the order of that
+   !   rotation. In D2 and D2h, B1, B2 and B3 have +1 for the two-fold
+   !   axis along z, y and x. In the cubic groups 1 or 2 is the sign of
+   !   the character of a C4, or with no C4 of an S4 (Td); in the
+   !   icosahedral groups, which have not been tested, of a C5.
+   ! Some names depend on a frame, taken from the columns x, y, z of
+   ! "axes". Without "axes" the first suitable operation in "Rg" is
+   ! used, and then these names may be swapped among themselves:
+   ! . D2, D2h: B1, B2, B3 (all three axes are used); without "axes"
+   !   they go with the first, second and third two-fold axis in "Rg".
+   ! . C2v: B1 and B2. B1 is +1 for the mirror containing x.
+   ! . Cnv, n even: B1 and B2. B1 is +1 for the mirrors containing x,
+   !   which are called sigma_v.
+   ! . Dn, Dnh, n even: B1 and B2, with the same g or u. B1 is +1 for
+   !   the two-fold axes along x, which are called C2'.
+   ! Every other name is fixed by the group alone.
+      Rg :: MAT3{REAL}, IN
+      table :: MAT{INT}, IN
+      chi :: MAT{REAL}, IN
+      irrep_dim :: VEC{INT}, IN
+      label :: VEC{STR}, OUT
+      axes :: MAT{REAL}(3,3), optional, IN
+      tol :: REAL, optional, IN
+
+      cubic,three_C2 :: BIN
+      g_main,m_main,g_inv,g_sh,g_two,g_cub :: INT
+      g_C2 :: VEC{INT}(3)
+      r,k,d,n_irrep,n_plus :: INT
+      letter,number,suffix :: VEC{INT}(chi.dim1)
+      letters :: STR(len=6)
+      suffixes :: VEC{STR}(len=2,5)
+
+      n_irrep = size(chi,1)
+      letters = "AETGHB"
+      suffixes = ["  ","g ","u ","' ","''"]
+
+      ! The operations whose characters give the names
+      ::find_Mulliken_symops(Rg,table,cubic,three_C2,g_main,m_main,g_inv,g_sh,g_two,g_C2,g_cub,axes,tol)
+
+      do r = 1,n_irrep
+
+         ! The letter, and the number if one is wanted
+         d = min(irrep_dim(r),5)
+         letter(r) = d
+         number(r) = 0
+         if (cubic) then
+            if (g_cub>0) number(r) = 1
+            if (g_cub>0 AND chi(r,max(g_cub,1))<ZERO) number(r) = 2
+         else if (three_C2) then
+            n_plus = 0
+            do k = 1,3
+               if (chi(r,g_C2(k))<ZERO) cycle
+               n_plus = n_plus + 1
+               number(r) = k
+            end
+            if (n_plus==3) number(r) = 0
+            if (n_plus/=3) letter(r) = 6
+         else if (d==1) then
+            if (chi(r,g_main)<ZERO) letter(r) = 6
+            if (g_two>0) number(r) = 1
+            if (g_two>0 AND chi(r,max(g_two,1))<ZERO) number(r) = 2
+         else
+            number(r) = nint(acos(max(-ONE,min(ONE,HALF*chi(r,g_main))))*m_main/(TWO*PI))
+         end
+
+         ! g or u; else one or two primes
+         suffix(r) = 1
+         if (g_inv>0) then
+            suffix(r) = 2
+            if (chi(r,g_inv)<ZERO) suffix(r) = 3
+         else if (g_sh>0) then
+            suffix(r) = 4
+            if (chi(r,g_sh)<ZERO) suffix(r) = 5
+         end
+
+      end
+
+      ! Put the number in only where two names would otherwise be the same
+      do r = 1,n_irrep
+         d = letter(r)
+         label(r) = letters(d:d)
+         k = count(letter==letter(r) AND suffix==suffix(r))
+         if (k>1 AND number(r)>0) label(r) = trim(label(r))//trim(number(r).to_str)
+         label(r) = trim(label(r))//trim(suffixes(suffix(r)))
+      end
+
+   end
+
+   Mulliken_rank(label) result (res) :: selfless, PURE
+   ! Return a number which puts the Mulliken names in the order of the
+   ! standard tables: g before u and ' before ''; then A, B, E, T, G, H;
+   ! then by the number.
+      label :: STR, IN
+      res :: INT
+
+      n :: INT
+
+      n = len_trim(label)
+      res = 10*index("ABETGH",label(1:1))
+      if (n>1) res = res + max(0,index("123456789",label(2:2)))
+      if (label(n:n)=="u") res = res + 1000
+      if (n>2 AND label(max(n-1,1):n)=="''") res = res + 1000
+
+   end
+
+   sort_irreps_by_label(chi,irrep_dim,label) :: selfless, PURE
+   ! Sort the species, i.e. the rows of "chi" and the elements of
+   ! "irrep_dim" and "label", into the order of the standard tables.
+      chi :: MAT{REAL}, INOUT
+      irrep_dim :: VEC{INT}, INOUT
+      label :: VEC{STR}, INOUT
+
+      r,s,d :: INT
+      row :: VEC{REAL}(chi.dim2)
+      name :: STR
+
+      do r = 2,size(label)
+         do s = r,2,-1
+            if (::Mulliken_rank(label(s))>=::Mulliken_rank(label(s-1))) exit
+            row = chi(s,:);     chi(s,:) = chi(s-1,:);         chi(s-1,:) = row
+            d = irrep_dim(s);   irrep_dim(s) = irrep_dim(s-1); irrep_dim(s-1) = d
+            name = label(s);    label(s) = label(s-1);         label(s-1) = name
+         end
+      end
+
+   end
+
+   irrep_multiplicities(rep_chi,chi) result (res) :: selfless, PURE
+   ! Return the number of times each species r of the character table
+   ! "chi(r,g)" occurs in the real representation whose character for
+   ! operation g is "rep_chi(g)":
+   !    res(r) = sum_g rep_chi(g) chi(r,g) / sum_g chi(r,g)^2 .
+   ! The divisor is the order of the group, or twice that for an E made
+   ! of a complex character and its conjugate.
+      rep_chi :: VEC{REAL}, IN
+      chi :: MAT{REAL}, IN
+      res :: VEC{INT}(chi.dim1)
+
+      r :: INT
+
+      do r = 1,size(chi,1)
+         res(r) = nint(sum(rep_chi*chi(r,:))/sum(chi(r,:)*chi(r,:)))
+      end
+
+   end
+
+   reduce_character(rep_chi,chi,label) result (res) :: selfless, PURE
+   ! Return the species in the real representation whose character for
+   ! operation g is "rep_chi(g)", as a string like "2A1+E", from the
+   ! character table "chi(r,g)" and the names "label(r)" of its species.
+      rep_chi :: VEC{REAL}, IN
+      chi :: MAT{REAL}, IN
+      label :: VEC{STR}, IN
+      res :: STR
+
+      r :: INT
+      n :: VEC{INT}(chi.dim1)
+
+      n = ::irrep_multiplicities(rep_chi,chi)
+
+      res = " "
+      do r = 1,size(chi,1)
+         if (n(r)==0) cycle
+         if (res/=" ") res = trim(res)//"+"
+         if (n(r)/=1) res = trim(res)//trim(n(r).to_str)
+         res = trim(res)//trim(label(r))
+      end
+      if (res==" ") res = "0"
+
+   end
+
 !  =======
 !  Inquiry
 !  =======
@@ -1333,6 +2137,448 @@ contains
             end
          end
       end
+
+   end
+
+   put_computed_character_table :: leaky
+   ! Put out the character table made from the 3x3 operation matrices
+   ! alone, with one column for each class, and say whether it agrees with
+   ! the stored table. The frame for the names is that of the matrices.
+      self :: IN
+
+      g,k,r,f,l,n,n_class,n_irrep,block,n_fields,n_block :: INT
+      ok,chars_ok,orthogonal :: BIN
+      labels,diff,lost,xyz :: STR
+      unit :: MAT{REAL}(3,3)
+      class_of,perm :: VEC{INT}(.order)
+      head :: VEC{STR}@
+      chi_k :: MAT{REAL}@
+      chi :: MAT{REAL}@
+      irrep_dim :: VEC{INT}@
+      label :: VEC{STR}@
+
+      ! The table, with the stored frame
+      unit = ZERO
+      do k = 1,3
+         unit(k,k) = ONE
+      end
+      ::make_character_table_from(.mx,class_of,n_class,n_irrep,chi,irrep_dim,label,ok,unit)
+
+      stdout.flush
+      stdout.text("Character table made from the operations alone:")
+      stdout.flush
+      stdout.show("Operations form a group =",ok)
+      if (NOT ok) return
+      stdout.show("No. of classes          =",n_class)
+      stdout.show("No. of species          =",n_irrep)
+
+      ! The size and kind of each class, and its characters
+      head.create(n_class)
+      chi_k.create(n_irrep,n_class)
+      do g = .order,1,-1
+         k = class_of(g)
+         n = count(class_of==k)
+         head(k) = ::symop_name(.mx(:,:,g))
+         if (n>1) head(k) = trim(n.to_str)//trim(head(k))
+         chi_k(:,k) = chi(:,g)
+      end
+
+      n_fields = stdout.style.n_fields_per_line
+      n_block = (n_class-1)/n_fields + 1
+      do block = 1,n_block
+         f = 1 + (block-1)*n_fields
+         l = min(f+n_fields-1,n_class)
+         stdout.flush
+         stdout.dash(int_fields=1,real_fields=min(n_fields,n_class))
+         stdout.tab(int_fields=1)
+         do k = f,l
+            stdout.put(head(k))
+         end
+         stdout.flush
+         stdout.dash(int_fields=1,real_fields=min(n_fields,n_class))
+         do r = 1,n_irrep
+            stdout.put(label(r),int_width=TRUE)
+            do k = f,l
+               stdout.put(chi_k(r,k))
+            end
+            stdout.flush
+         end
+         stdout.dash(int_fields=1,real_fields=min(n_fields,n_class))
+      end
+
+      chi_k.destroy
+      head.destroy
+      label.destroy
+      irrep_dim.destroy
+      chi.destroy
+
+      ! The comparison with the stored table
+      do g = 1,.order
+         perm(g) = g
+      end
+      .compare_computed_characters(.mx,perm,n_class,n_irrep,orthogonal,chars_ok,labels,diff,lost,xyz,unit)
+
+      stdout.flush
+      stdout.show("Species of x, y and z   =",xyz)
+      stdout.show("Species are orthogonal? =",orthogonal)
+      stdout.show("Characters as stored?   =",chars_ok)
+      stdout.show("Names as stored?        =",labels)
+      if (diff/=" ") stdout.text("Names which differ, as made/as stored:"//trim(diff))
+      if (lost/=" ") stdout.text("Species with no match:"//trim(lost))
+
+   end
+
+   characters_are_orthogonal(chi) result (res) :: selfless, PURE
+   ! Return TRUE if the rows of the character table "chi(r,g)" are
+   ! orthogonal over the operations g, and the sum of the squares of each
+   ! is once or twice the order of the group, twice being right only for
+   ! an E made of a complex character and its conjugate.
+      chi :: MAT{REAL}, IN
+      res :: BIN
+
+      r,s,n_g :: INT
+      dot :: REAL
+
+      n_g = size(chi,2)
+      res = TRUE
+      do r = 1,size(chi,1)
+      do s = 1,r
+         dot = sum(chi(r,:)*chi(s,:))/n_g
+         if (r/=s AND abs(dot)>TOL(6)) res = FALSE
+         if (r==s AND abs(dot-ONE)>TOL(6) AND abs(dot-TWO)>TOL(6)) res = FALSE
+      end
+      end
+
+   end
+
+   compare_computed_characters(Rg,perm,n_class,n_irrep,orthogonal,chars_ok,labels,diff,lost,xyz,axes) :: private, leaky
+   ! Make the character table from the 3x3 matrices "Rg" alone and compare
+   ! it with the stored table, where Rg(:,:,g) is the stored operation
+   ! "perm(g)", perhaps in another frame given by "axes".
+   ! . "n_class", "n_irrep" .. the numbers of classes and species made
+   ! . "orthogonal" .. the species made pass "characters_are_orthogonal"
+   ! . "chars_ok" .... there are as many species as are stored, and each
+   !                   has the characters of one stored species
+   ! . "labels" ...... for the species so matched: "pass" if every name is
+   !                   the stored one, "T for F" if the only difference is
+   !                   T for the stored F, else "FAIL"
+   ! . "diff" ........ the other names which differ, as made/as stored
+   ! . "lost" ........ the species made, and those stored, which have no
+   !                   match; for the stored ones, with the sum of the
+   !                   squares of the characters over the group order,
+   !                   which should be one, or two for a complex pair
+   ! . "xyz" ......... the species of a vector, from the table made
+      self :: IN
+      Rg :: MAT3{REAL}, IN
+      perm :: VEC{INT}, IN
+      n_class,n_irrep :: INT, OUT
+      orthogonal,chars_ok :: BIN, OUT
+      labels,diff,lost,xyz :: STR, OUT
+      axes :: MAT{REAL}(3,3), optional, IN
+
+      g,r,s,m,n_g,n_diff :: INT
+      ok,F_for_T :: BIN
+      norm :: REAL
+      stored :: STR
+      class_of :: VEC{INT}(Rg.dim3)
+      tr :: VEC{REAL}(Rg.dim3)
+      used :: VEC{BIN}(.n_irrep)
+      chi :: MAT{REAL}@
+      irrep_dim :: VEC{INT}@
+      label :: VEC{STR}@
+
+      n_g = size(Rg,3)
+      orthogonal = FALSE
+      chars_ok = FALSE
+      labels = "FAIL"
+      diff = " "
+      lost = " "
+      xyz = " "
+
+      ::make_character_table_from(Rg,class_of,n_class,n_irrep,chi,irrep_dim,label,ok,axes)
+      if (NOT ok) return
+      orthogonal = ::characters_are_orthogonal(chi)
+
+      ! The species of a vector
+      do g = 1,n_g
+         tr(g) = Rg(1,1,g) + Rg(2,2,g) + Rg(3,3,g)
+      end
+      xyz = ::reduce_character(tr,chi,label)
+
+      ! Match each species made to a stored one by its characters, then
+      ! compare the names
+      chars_ok = n_irrep==.n_irrep
+      used = FALSE
+      F_for_T = FALSE
+      n_diff = 0
+      do r = 1,n_irrep
+         m = 0
+         do s = 1,.n_irrep
+            if (used(s)) cycle
+            if (maxval(abs(chi(r,:)-.irrep(s).chi(perm)))>TOL(6)) cycle
+            m = s
+            exit
+         end
+         if (m==0) then
+            chars_ok = FALSE
+            lost = trim(lost)//" made "//trim(label(r))//";"
+            cycle
+         end
+         used(m) = TRUE
+         stored = .irrep(m).label
+         if (stored(1:1)=="F") then
+            stored(1:1) = "T"
+            F_for_T = TRUE
+         end
+         if (trim(label(r))==trim(stored)) cycle
+         n_diff = n_diff + 1
+         diff = trim(diff)//" "//trim(label(r))//"/"//trim(.irrep(m).label)
+      end
+      if (n_diff==0) labels = "pass"
+      if (n_diff==0 AND F_for_T) labels = "T for F"
+
+      ! The stored species left over
+      do s = 1,.n_irrep
+         if (used(s)) cycle
+         norm = sum(.irrep(s).chi*.irrep(s).chi)/n_g
+         lost = trim(lost)//" stored "//trim(.irrep(s).label)//" (sum of squares/order ="//trim(norm.to_str("f6.3"))//");"
+      end
+
+      label.destroy
+      irrep_dim.destroy
+      chi.destroy
+
+   end
+
+   make_turned_symops(Rq,perm,turn) :: private, PURE
+   ! Make the 3x3 operation matrices in another frame and another order,
+   !    Rq(:,:,g) = turn mx(:,:,perm(g)) turn^T ,
+   ! where "turn" is the rotation by one radian about the axis (1,2,3),
+   ! and "perm" has the even operations in order, then the odd ones in
+   ! reverse order.
+      self :: IN
+      Rq :: MAT3{REAL}, OUT
+      perm :: VEC{INT}, OUT
+      turn :: MAT{REAL}(3,3), OUT
+
+      g,k :: INT
+      u :: VEC{REAL}(3)
+      cross :: MAT{REAL}(3,3)
+
+      ! The rotation
+      u = [ONE,TWO,THREE]/sqrt(14.0d0)
+      cross(:,1) = [  ZERO,  u(3), -u(2)]
+      cross(:,2) = [ -u(3),  ZERO,  u(1)]
+      cross(:,3) = [  u(2), -u(1),  ZERO]
+      turn = sin(ONE)*cross + (ONE-cos(ONE))*spread(u,2,3)*spread(u,1,3)
+      do k = 1,3
+         turn(k,k) = turn(k,k) + cos(ONE)
+      end
+
+      ! The order
+      k = 0
+      do g = 2,.order,2
+         k = k + 1
+         perm(k) = g
+      end
+      do g = 2*((.order+1)/2)-1,1,-2
+         k = k + 1
+         perm(k) = g
+      end
+
+      ! The operations
+      do g = 1,.order
+         Rq(:,:,g) = matmul(turn,matmul(.mx(:,:,perm(g)),transpose(turn)))
+      end
+
+   end
+
+   put_computed_character_check :: selfless, leaky
+   ! For each of the 32 crystallographic point groups, and then for some
+   ! others, make the character table from the stored 3x3 operation
+   ! matrices alone and compare it with the stored table: see
+   ! "put_computed_character_check_for". Then show that matrices which
+   ! are not a group are refused.
+      crystal :: VEC{STR}(len=4,32)
+      other :: VEC{STR}(len=4,12)
+
+      crystal = ["c1  ","ci  ","cs  ","c2  ","c2h ","c2v ","d2  ","d2h ", &
+                 "c3  ","s6  ","c3v ","d3  ","d3d ","c3h ","c4  ","s4  ", &
+                 "c4h ","c4v ","d2d ","d4  ","d4h ","c6  ","c6h ","c6v ", &
+                 "d3h ","d6  ","d6h ","t   ","th  ","td  ","o   ","oh  "]
+      other   = ["c5  ","c5v ","c5h ","d5  ","d5h ","d5d ","s8  ","d4d ", &
+                 "c8  ","c8v ","d8h ","d6d "]
+
+      stdout.flush
+      stdout.text("Character tables made from the operations alone, against the stored tables")
+      stdout.flush
+      stdout.text("(1) stored matrices, stored frame; (2) the same, no frame given;")
+      stdout.text("(3) matrices turned and shuffled, turned frame.")
+      stdout.text("Orthog: the species made are orthogonal. Chars: each has the characters")
+      stdout.text("of one stored species. Names: those so matched have the stored name.")
+
+      stdout.flush
+      stdout.text("The 32 crystallographic point groups:")
+      ::put_computed_character_check_for(crystal)
+
+      stdout.flush
+      stdout.text("Other point groups:")
+      ::put_computed_character_check_for(other)
+
+      ::put_not_a_group_check
+
+   end
+
+   put_not_a_group_check :: selfless, leaky
+   ! Show that "make_character_table_from" refuses matrices which are not
+   ! a group: those of C4v with one left out, and with one given twice.
+      pg :: POINTGROUP@
+      n_class,n_irrep :: INT
+      ok,refused :: BIN
+      class_of :: VEC{INT}(8)
+      Rg :: MAT3{REAL}(3,3,8)
+      chi :: MAT{REAL}@
+      irrep_dim :: VEC{INT}@
+      label :: VEC{STR}@
+
+      pg.create("c4v")
+      Rg = pg.mx
+
+      stdout.flush
+      stdout.text("Matrices which are not a group, from those of c4v:")
+      stdout.flush
+
+      ! One operation left out
+      ::make_character_table_from(Rg(:,:,1:7),class_of(1:7),n_class,n_irrep,chi,irrep_dim,label,ok)
+      refused = NOT ok
+      stdout.show("One left out: refused?    =",refused)
+      if (ok) then
+         label.destroy
+         irrep_dim.destroy
+         chi.destroy
+      end
+
+      ! One operation given twice
+      Rg(:,:,8) = Rg(:,:,2)
+      ::make_character_table_from(Rg,class_of,n_class,n_irrep,chi,irrep_dim,label,ok)
+      refused = NOT ok
+      stdout.show("One given twice: refused? =",refused)
+      if (ok) then
+         label.destroy
+         irrep_dim.destroy
+         chi.destroy
+      end
+
+      pg.destroy
+
+   end
+
+   put_computed_character_check_for(symbol) :: selfless, leaky
+   ! For each point group with Schoenflies "symbol", make the character
+   ! table from the stored 3x3 operation matrices alone and compare it
+   ! with the stored table, with one line for each group. The species are
+   ! matched to the stored ones by their characters and then the names
+   ! are compared. This is done for the stored matrices with their frame;
+   ! for the same without a frame; and for the matrices turned by a fixed
+   ! rotation and shuffled, with the turned frame. Then every difference
+   ! is listed.
+      symbol :: VEC{STR}, IN
+
+      note :: VEC{STR}@
+      pg :: POINTGROUP@
+      s,g,k,n_class,n_irrep :: INT
+      orthogonal,chars_ok :: BIN
+      labels,diff,lost,xyz :: STR
+      unit,turn :: MAT{REAL}(3,3)
+      perm :: VEC{INT}@
+      Rq :: MAT3{REAL}@
+
+      unit = ZERO
+      do g = 1,3
+         unit(g,g) = ONE
+      end
+
+      stdout.flush
+      stdout.put("Group",int_width=TRUE)
+      stdout.put("Order",int_width=TRUE)
+      stdout.put("Classes",int_width=TRUE)
+      stdout.put("Species",int_width=TRUE)
+      stdout.put("Orthog",int_width=TRUE)
+      stdout.put("Chars(1)",int_width=TRUE)
+      stdout.put("Names(1)",int_width=TRUE)
+      stdout.put("Chars(2)",int_width=TRUE)
+      stdout.put("Names(2)",int_width=TRUE)
+      stdout.put("Chars(3)",int_width=TRUE)
+      stdout.put("Names(3)",int_width=TRUE)
+      stdout.put("  x,y,z",left=TRUE)
+      stdout.flush
+
+      note.create(3*size(symbol))
+      note = " "
+      do s = 1,size(symbol)
+
+         pg.create(trim(symbol(s)))
+         perm.create(pg.order)
+         Rq.create(3,3,pg.order)
+         stdout.put(trim(symbol(s)),int_width=TRUE)
+         stdout.put(pg.order)
+
+         do k = 1,3
+
+            ! The stored matrices with and without their frame, then
+            ! turned and shuffled
+            do g = 1,pg.order
+               perm(g) = g
+            end
+            select case (k)
+            case (1)
+               pg.compare_computed_characters(pg.mx,perm,n_class,n_irrep,orthogonal,chars_ok,labels,diff,lost,xyz,unit)
+            case (2)
+               pg.compare_computed_characters(pg.mx,perm,n_class,n_irrep,orthogonal,chars_ok,labels,diff,lost,xyz)
+            case (3)
+               pg.make_turned_symops(Rq,perm,turn)
+               pg.compare_computed_characters(Rq,perm,n_class,n_irrep,orthogonal,chars_ok,labels,diff,lost,xyz,turn)
+            end
+
+            ! The line for this group
+            if (k==1) then
+               stdout.put(n_class)
+               stdout.put(n_irrep)
+               if (orthogonal) then; stdout.put("pass",int_width=TRUE)
+               else;                 stdout.put("FAIL",int_width=TRUE)
+               end
+            end
+            if (chars_ok) then; stdout.put("pass",int_width=TRUE)
+            else;               stdout.put("FAIL",int_width=TRUE)
+            end
+            stdout.put(trim(labels),int_width=TRUE)
+            if (k==3) stdout.put("  "//trim(xyz),left=TRUE)
+
+            ! What differs
+            if (diff/=" ") note(3*s-3+k) = "names made/stored:"//trim(diff)
+            if (lost/=" ") note(3*s-3+k) = trim(note(3*s-3+k))//" no match:"//trim(lost)
+
+         end
+         stdout.flush
+
+         Rq.destroy
+         perm.destroy
+         pg.destroy
+
+      end
+
+      ! Every difference, other than T for F
+      stdout.flush
+      stdout.text("Differences, other than T for the stored F:")
+      stdout.flush
+      if (all(note==" ")) stdout.text("none")
+      do s = 1,size(symbol)
+      do k = 1,3
+         if (note(3*s-3+k)==" ") cycle
+         stdout.text(trim(symbol(s))//" ("//trim(k.to_str)//") "//trim(note(3*s-3+k)))
+      end
+      end
+      note.destroy
 
    end
 
