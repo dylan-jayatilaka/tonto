@@ -1877,3 +1877,72 @@ of one sign (the cluster is too stiff), which is a bias and not a random error. 
 for all elements. The external modes move by about half their squared frequency and the internal
 ones hardly at all, so two values of $`s`$ are wanted (Dylan agrees); how to choose them is open.
 Equation (15.3) can be applied to each group separately. Not coded, and not justified in the paper.
+
+### 15.5 Two sigmas, a new data fraction, and the recast paper (2026-12-26)
+
+**Two sigmas.** `force_constant_sigma_ext=` and `force_constant_sigma_int=` give external and
+internal motion their own relative sigma; `force_constant_restraint=` sets both. Calculated mode
+$`k`$ has $`\sigma_k = \sigma_\mathrm{ext}^{x_k}\sigma_\mathrm{int}^{1-x_k}`$, with $`x_k`$ the
+fraction of the mode that is rigid-body motion (the sum of the squares of its six rigid-body
+components in mass-weighted coordinates), and the element between modes $`k`$ and $`l`$ has
+$`\sqrt{\sigma_k\sigma_l}`$ (`make_TLS_force_sigmas`, `make_TLS_force_misfit`).
+
+**The data fraction was redefined.** Dylan pointed out that the share of 15.1 can be near one for a
+quantity whose esd is still proportional to the sigma: it measures how far the data improved on the
+calculation, not what sets the esd. The fraction now printed (`TLS_data_fraction`) is the part of
+the variance that comes from the data's errors. With $`\mathbf{C}=(\mathbf{A}+\mathbf{R})^{-1}`$,
+
+```math
+\gamma(q) = \frac{\mathbf{c}^T\mathbf{C}\mathbf{A}\mathbf{C}\,\mathbf{c}}{\mathbf{c}^T\mathbf{C}\,\mathbf{c}} = 1 - \frac{\mathrm{d}\ln\sigma(q)}{\mathrm{d}\ln\sigma_0} , \qquad (15.4)
+```
+
+$`\sigma_0`$ being a common factor of the sigmas. The two definitions agree for the combinations
+$`y_i`$, so the sum over the independent elements (the effective number of parameters) is
+unchanged. The old share is kept only for that sum and for the estimate of sigma by group.
+
+**Notation in the paper.** $`\mathbf{E}`$ and $`s`$ are gone. $`\tilde{\mathbf{F}} =
+\mathbf{L}_0^T\mathbf{F}\mathbf{L}_0`$ is the refined force constants in the calculated normal
+coordinates, $`\tilde\omega_k^2`$ its diagonal elements, and the sigmas are $`\sigma_\mathrm{ext}`$
+and $`\sigma_\mathrm{int}`$. The code still calls the relative deviation E.
+
+**A fault found and fixed.** `make_pseudo_inverse_of_AtA` dropped directions below $`10^{-10}`$ of
+the largest eigenvalue without scaling the columns first. The undetermined elements of
+$`\Sigma`$ are in different units, so a real direction could sit at the cut-off, and the urea
+refinement with both sigmas exactly 0.5 diverged while 0.50001 converged. The columns are now
+scaled to length one first.
+
+**A fault not fixed.** With $`\sigma_\mathrm{int}`$ = 0.1 a refinement started from free ADPs
+diverges in its first cycle for $`\sigma_\mathrm{ext}`$ = 0.25 and 0.5 (it converges for 1 and 2).
+The likely cause is the start: a soft-mode amplitude near zero gives a very large force constant
+(`amplitude_force_constant` extends below the amplitude of a 4000 cm⁻¹ oscillator by a straight
+line), and a tight sigma then drives the first step too far. Not confirmed by a trace. The
+work-round used is to refine in sequence in one job, each `HAR_refinement` after a change of
+`force_constant_sigma_ext=` starting from the last result.
+
+**Runs** (`~/tonto-runs/2026-12-26_urea_two_sigmas`): `staged_int_0.1` (external 1, 0.5, 0.25 in
+sequence), `staged_to_0.5` (1, 0.5), `ext_1.0_int_0.1`, `ext_2.0_int_0.1`, `ext_0.5_int_0.5`
+(equal sigmas: reproduces `share_0.5`, GoF 2.0812, effective number 11.5821), and `cmp/` (the
+hydrogen ADPs against neutron).
+
+| $`\sigma_\mathrm{ext}`$ | GoF | sum of fractions | implied $`\sigma\times`$GoF, external | hydrogen $`\eta_r`$ (H1, H3) |
+|---|---|---|---|---|
+| 0.25 | 2.0844 | 10.61 | 0.39 | 7.66, 3.37 |
+| 0.5 | 2.0835 | 10.98 | 0.41 | 7.43, 3.41 |
+| 1 | 2.0828 | 11.31 | 0.44 | 7.31, 3.48 |
+| 2 | 2.0822 | 11.57 | 0.48 | 7.29, 3.59 |
+
+What was found: the three in-plane external modes are set mainly by the data (fraction 0.54 to
+0.63 at 0.5, 0.79 to 0.87 at 2); the three out-of-plane modes (0.22 or less) and all internal
+modes by the calculation. The symmetric wag is at 337, 391, 441, 478 cm⁻¹ for the four values and
+279 with equal sigmas of 0.5, with a fraction of 0.02: not determined by the data. Two in-plane
+modes calculated at 102 and 207 cm⁻¹ are at 61 and 138 to 150 cm⁻¹ for every value.
+
+**The paper** was recast (ShareLaTeX history label "Before recast: covariance model with inserts"
+marks the version before): new title naming force constants, new abstract and introduction, the
+Theory with the restraint in $`\tilde{\mathbf{F}}`$ and the fraction (15.4); the fixed-element
+and closest-covariance treatments, the Restraints subsection, the molecular Einstein model and
+their results moved to a Supporting Information section at the end of the same file; new results
+tables `tab:sigmaelements` (replaces the old table of fixed elements), `tab:forcemodes`,
+`tab:forceshare`. Not done in the paper: the five results subsections before these were not
+condensed; the Discussion and Conclusions were added to, not rewritten; the density is B3LYP.
+Not run: `ctest`.
