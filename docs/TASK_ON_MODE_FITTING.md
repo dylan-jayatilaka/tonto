@@ -1982,3 +1982,29 @@ calculated ADPs. The refinement has no step control for the restraint. `ctest` n
 Burnside's method; written by a background agent, not reviewed) is merged in. Its check job
 `~/tonto-runs/2026-12-25_point_group_characters/check` gives the same output with the merged
 build.
+
+### 15.7 Repairing the fitted covariance instead of replacing it: tried, worse (2026-12-26)
+
+Dylan's suggestion: in place of the switch of 15.6, take the nearest admissible covariance to the
+fitted one (Higham, Linear Algebra Appl. 103 (1988) 103, from memory: for the sum of squares of
+the elements, keep the eigenvectors and raise the offending eigenvalues to the bound). Coded as
+`raise_low_TLS_amplitudes`, applied to the mass-weighted $`\Sigma`$ at the start of every cycle,
+in two forms. The code is not kept on the branch; the diff is described here. Runs from the free
+ADPs, $`\sigma_\mathrm{int}=0.1`$, in `~/tonto-runs/2026-12-26_urea_two_sigmas/`.
+
+| Start | Starting GoF | $`\sigma_\mathrm{ext}`$ 0.25 | 0.5 | 1 |
+|---|---|---|---|---|
+| fitted $`\Sigma`$, unchanged (`ext_*`) | 11.9 | diverges | diverges | 2.0828, 5 cycles |
+| calculated $`\Sigma^0`$ (`start_*`, 15.6) | 34.2 | 2.0844, 5 cycles | 2.0835, 5 cycles | 2.0828, 5 cycles |
+| low modes raised to the 4000 cm⁻¹ amplitude (`clip_*`) | 84.4 | 2.0844, 6 cycles | diverges | 2.0828, 5 cycles |
+| low modes given their calculated amplitude (`calc_*`) | 85.3 | diverges | diverges | diverges |
+
+**Why the repair is worse.** The fitted $`\Sigma`$ has three large negative amplitudes and one
+very large positive one (54009, a mode at 19 cm⁻¹). They compensate each other in the ADPs, which
+is why the unchanged start has GoF 11.9. Raising only the negative ones leaves the large positive
+one uncompensated, and the ADPs are then far from the data (GoF 84–85). The nearest matrix in the
+mass-weighted elements is not the nearest in the ADPs. A repair that stays near the ADPs would be
+a least-squares fit to them under the condition on the amplitudes, which has no closed form
+(alternating projections, Higham, IMA J. Numer. Anal. 22 (2002) 329); not tried.
+
+**Kept:** the rule of 15.6. The second firing at cycle 2 is still there.
