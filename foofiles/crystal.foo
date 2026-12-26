@@ -5181,6 +5181,23 @@ contains
 
    end
 
+   set_fragment_force_constants(H,temperature) :: leaky, PURE
+   ! Set .fragment_force_constants, the Cartesian force constants "H" of the
+   ! TLS body in its surroundings with the rigid-body motions left in,
+   ! (3 x n_TLS_atoms)^2 in hartree/bohr^2, and the "temperature" (K) for
+   ! the covariance calculated from them.
+      self :: INOUT
+      H :: MAT{REAL}, IN
+      temperature :: REAL, IN
+   ENSURE(H.dim1==3*.n_TLS_atoms,"H: one row per TLS body atom coordinate")
+   ENSURE(H.is_square,"H must be square")
+
+      .fragment_force_constants.destroy
+      .fragment_force_constants = H
+      .fragment_force_temperature = temperature
+
+   end
+
    n_TLS_atoms result (res) :: pure
    ! The number of atoms in the TLS body: the leading fragment atoms in the
    ! group of the first one. For a molecule that is every fragment atom; for
@@ -5328,10 +5345,35 @@ contains
 
    end
 
+   TLS_fixed_U(g) result (res) :: PURE
+   ! The part of the ADP of TLS body atom "g" that comes from the fixed
+   ! elements of Sigma, .TLS_sigma_fixed. Zero if there are none.
+      self :: IN
+      g :: INT, IN
+      res :: MAT{REAL}(3,3)
+
+      Rg :: MAT{REAL}@
+      v :: VEC{REAL}(6)
+
+      res = ZERO
+      if (.TLS_sigma_fixed.deallocated) return
+
+      Rg.create(6,.n_TLS_sigma)
+      Rg = .TLS_response(g)
+      v = matmul(Rg,.TLS_sigma_fixed)
+      res(1,1) = v(1); res(2,2) = v(2); res(3,3) = v(3)
+      res(1,2) = v(4); res(2,1) = v(4)
+      res(1,3) = v(5); res(3,1) = v(5)
+      res(2,3) = v(6); res(3,2) = v(6)
+      Rg.destroy
+
+   end
+
    make_TLS_sigma_vector(sv) :: leaky
    ! Make "sv", the elements of the TLS model's covariance Sigma in the
    ! order of TLS_sigma_pairs. They are fitted to the unique fragment
-   ! atoms' ADPs minus U_high, which lie on the model.
+   ! atoms' ADPs minus U_high, which lie on the model. Elements that are
+   ! fixed, .TLS_sigma_fixed, keep their values.
       self :: IN
       sv :: VEC{REAL}@, OUT
    ENSURE(.TLS_basis.allocated,"no TLS model")
@@ -5351,6 +5393,7 @@ contains
          f = .unique_frag_atom(u)
          Um = .fragment_atom(f).ADP_tensor
          if (.fragment_U_high.allocated) Um = Um - .fragment_U_high(:,:,f)
+         Um = Um - .TLS_fixed_U(f)
          y(6*u-5:6*u) = [Um(1,1),Um(2,2),Um(3,3),Um(1,2),Um(1,3),Um(2,3)]
       end
 
@@ -5364,6 +5407,7 @@ contains
       MtM.solve_linear_equation(rhs,p)
       sv.create(.n_TLS_sigma)
       sv.to_product_of(.TLS_basis,p)
+      if (.TLS_sigma_fixed.allocated) sv = sv + .TLS_sigma_fixed
 
       p.destroy; rhs.destroy; MtM.destroy; Mt.destroy; y.destroy
 
@@ -5638,15 +5682,20 @@ contains
    ! values for which every TLS body atom's U obeys the crystal symmetry:
    ! images of one asymmetric unit atom agree, and an atom on a special
    ! position keeps its site symmetry. Directions no U sees (tr S) are
-   ! dropped. Sets .TLS_origin, .TLS_basis (Sigma for each parameter) and
-   ! .TLS_unique_response. Each column is scaled so its largest entry is one.
+   ! dropped, or with tls_null_space= calculated are those of the calculated
+   ! Sigma (make_TLS_calculated_null_part); or, with tls_null_space=
+   ! fixed_elements, the parameters are
+   ! the refined elements of Sigma and the others are fixed
+   ! (make_TLS_fixed_element_basis). Sets .TLS_origin, .TLS_basis (Sigma for
+   ! each parameter), .TLS_sigma_fixed and .TLS_unique_response. Each column
+   ! is scaled so its largest entry is one.
       self :: INOUT
       Jt :: MAT{REAL}@, OUT
    ENSURE(.fragment_info_made,"no fragment info")
 
       seitz :: MAT3{REAL}@
-      Rall,C,Cg,CtC,Z,MZ,GZ,evec,Q :: MAT{REAL}@
-      eval,colnorm :: VEC{REAL}@
+      Rall,C,Cg,CtC,Z,MZ,GZ,evec,Q,Nn :: MAT{REAL}@
+      eval,colnorm,sfix :: VEC{REAL}@
       stab :: VEC{INT}@
       W :: MAT{REAL}(6,6)
       R :: MAT{REAL}(3,3)
@@ -5765,7 +5814,33 @@ contains
          t = t + 1
          Q(:,t) = matmul(Z,evec(:,i))
       end
+
+      ! For tls_null_space= force_constants keep a basis of what no U sees
+      .TLS_null_basis.destroy
+      .TLS_null_response.destroy
+      .TLS_null_covariance.destroy
+      if (.xray_data.TLS_null_space=="force_constants") then
+         Nn.create(n_sig,k-j)
+         t = 0
+         do i = 1,k
+            if (eval(i)>TOL(10)*big) cycle
+            t = t + 1
+            Nn(:,t) = matmul(Z,evec(:,i))/colnorm
+         end
+         .TLS_null_basis = Nn
+         Nn.destroy
+      end
       k = j
+
+      ! With tls_null_space= calculated, what no U sees of Sigma is that
+      ! of the calculated Sigma, once the force constants are set. With
+      ! force_constants it is kept from cycle to cycle (make_TLS_force_restraint)
+      if (.xray_data.TLS_null_space/="force_constants") .TLS_sigma_fixed.destroy
+      if (.xray_data.TLS_null_space=="calculated" AND .fragment_force_constants.allocated) then
+         .make_TLS_calculated_null_part(Z,Q,colnorm,sfix)
+         .TLS_sigma_fixed = sfix
+         sfix.destroy
+      end
 
       ! Back to unscaled sigma: Rall Q is unchanged
       do i = 1,n_sig
@@ -5773,6 +5848,16 @@ contains
          Rall(:,i) = Rall(:,i)*colnorm(i)
       end
       colnorm.destroy
+
+      ! With fixed elements the parameters are the refined elements of
+      ! Sigma, once the force constants for the calculated values are set
+      if (.xray_data.TLS_null_space=="fixed_elements" AND .fragment_force_constants.allocated) then
+         Q.destroy
+         .make_TLS_fixed_element_basis(Q,sfix)
+         .TLS_sigma_fixed = sfix
+         sfix.destroy
+         k = Q.dim2
+      end
 
       ! The Jacobian columns: d U_u / d p on each unique atom's ADP rows
       .TLS_unique_response.destroy
@@ -5809,7 +5894,8 @@ contains
    set_refinement_parameters :: leaky
    ! Make the refined parameters p in .xray_data.ls for the unique fragment
    ! atoms' pADPs X. For a TLS model the ADP rows are put on the model,
-   ! U = U_high + (TLS part fitted to U - U_high), and the atoms -- unique
+   ! U = U_high + U of the fixed elements of Sigma + (TLS part fitted to
+   ! the rest of U), and the atoms -- unique
    ! fragment and asymmetric unit -- are given those ADPs.
       self :: INOUT
    ENSURE(.xray_data.allocated,"no data")
@@ -5819,6 +5905,7 @@ contains
       fixed :: VEC{BIN}@
       seitz_T :: MAT3{REAL}@
       X_atom :: ATOM
+      Uf :: MAT{REAL}(3,3)
       n_X,u,f,a,s,n,ub :: INT
       tls :: BIN
 
@@ -5839,14 +5926,14 @@ contains
          X(ub+1:ub+n) = .fragment_atom(f).pADP_vector
          if (tls) then
             fixed(ub+4:ub+9) = TRUE
-            if (.fragment_U_high.allocated) then
-               X_fixed(ub+4) = .fragment_U_high(1,1,f)
-               X_fixed(ub+5) = .fragment_U_high(2,2,f)
-               X_fixed(ub+6) = .fragment_U_high(3,3,f)
-               X_fixed(ub+7) = .fragment_U_high(1,2,f)
-               X_fixed(ub+8) = .fragment_U_high(1,3,f)
-               X_fixed(ub+9) = .fragment_U_high(2,3,f)
-            end
+            Uf = .TLS_fixed_U(f)
+            if (.fragment_U_high.allocated) Uf = Uf + .fragment_U_high(:,:,f)
+            X_fixed(ub+4) = Uf(1,1)
+            X_fixed(ub+5) = Uf(2,2)
+            X_fixed(ub+6) = Uf(3,3)
+            X_fixed(ub+7) = Uf(1,2)
+            X_fixed(ub+8) = Uf(1,3)
+            X_fixed(ub+9) = Uf(2,3)
          end
          ub = ub + n
       end
@@ -5908,6 +5995,7 @@ contains
       rw,RQ,RR,Smat,evec,V2 :: MAT{REAL}@
       w,kT,big,fac :: REAL
       n_s,n_sig,n_v,k,first,n_p,n_r,i,j,a,ip,iq :: INT
+      force :: BIN
 
       n_s   = .n_soft_modes
       n_sig = .n_TLS_sigma
@@ -5922,6 +6010,7 @@ contains
       .xray_data.ls.make_param_from_X(X,p)
       sv.create(n_sig)
       sv.to_product_of(.TLS_basis,p(first:first+k-1))
+      if (.TLS_sigma_fixed.allocated) sv = sv + .TLS_sigma_fixed
       Smat.create(n_v,n_v)
       Smat = ZERO
       do i = 1,n_sig
@@ -5949,6 +6038,10 @@ contains
          if (kT>ZERO) scl(6+j) = scl(6+j)/tanh(HALF*w/kT)
       end
 
+      ! With tls_null_space= force_constants the one restraint is on the
+      ! effective force constants, and replaces the three below
+      force = .xray_data.TLS_null_space=="force_constants" AND .fragment_force_constants.allocated AND .TLS_null_basis.allocated
+
       ! The restraints, as rows on sigma
       rw.create(n_sig+n_v,n_sig)
       tg.create(n_sig+n_v)
@@ -5956,13 +6049,14 @@ contains
       rw = ZERO
       n_r = 0
       do j = 1,n_s
+         if (force) exit
          if (.soft_mode_harmonic(j)<=ZERO) cycle
          n_r = n_r + 1
          rw(n_r,21+j) = ONE
          tg(n_r) = .soft_mode_harmonic(j)
          sgm(n_r) = .xray_data.soft_mode_restraint*.soft_mode_harmonic(j)
       end
-      if (.xray_data.use_soft_mode_correlations) then
+      if (.xray_data.use_soft_mode_correlations AND NOT force) then
          do i = 22+n_s,n_sig
             ip = pr(1,i)
             iq = pr(2,i)
@@ -5973,7 +6067,7 @@ contains
          end
       end
       .n_TLS_held_at_zero = 0
-      if (.xray_data.use_positive_TLS_sigma) then
+      if (.xray_data.use_positive_TLS_sigma AND NOT force) then
          ev.create(n_v)
          evec.create(n_v,n_v)
          RR = Smat
@@ -6000,7 +6094,7 @@ contains
       .xray_data.ls.restraint_shift.destroy
 
       ! None: leave the solve unrestrained, as without soft modes
-      if (n_r==0 AND n_s==0) then
+      if (n_r==0 AND n_s==0 AND NOT force) then
          Smat.destroy; scl.destroy; sgm.destroy; tg.destroy; rw.destroy
          sv.destroy; p.destroy; X.destroy; pr.destroy
          return
@@ -6011,7 +6105,10 @@ contains
       .xray_data.ls.restraint_W = ZERO
       .xray_data.ls.restraint_shift = ZERO
 
-      if (n_r>0) then
+      if (force) then
+         .make_TLS_force_restraint(p(first:first+k-1),RQ,t)
+         n_r = RQ.dim1
+      else if (n_r>0) then
          RQ.create(n_r,k)
          RQ.to_product_of(rw(1:n_r,:),.TLS_basis)
          t.create(n_r)
@@ -6020,6 +6117,8 @@ contains
             t(i) = (tg(i) - t(i))/sgm(i)
             RQ(i,:) = RQ(i,:)/sgm(i)
          end
+      end
+      if (n_r>0) then
          .xray_data.ls.restraint_W(first:first+k-1,first:first+k-1) = matmul(transpose(RQ),RQ)
          ! y = (R R^T)^+ t, dropping directions no parameter reaches
          RR.create(n_r,n_r)
@@ -6075,7 +6174,7 @@ contains
    ENSURE(.TLS_basis.allocated,"no TLS model")
    ENSURE(.TLS_unique_response.allocated,"no TLS model")
 
-      Cp,CS,Sm,Esd,Csig :: MAT{REAL}@
+      Cp,CS,Sm,Esd,Csig,Qt :: MAT{REAL}@
       sv,var :: VEC{REAL}@
       Um :: MAT{REAL}(3,3)
       L_evals :: VEC{REAL}(3)
@@ -6094,9 +6193,18 @@ contains
       Csig = ZERO
       if (.xray_data.ls.param_covariance.allocated) then
          Cp = .xray_data.ls.param_covariance(first:first+k-1,first:first+k-1)
+         ! Sigma per unit parameter, with the part no ADP sees if it follows
+         Qt = .TLS_basis
+         if (.TLS_null_response.allocated) then
+            if (.TLS_null_response.dim2==k) Qt = Qt + .TLS_null_response
+         end
          CS.create(.n_TLS_sigma,k)
-         CS.to_product_of(.TLS_basis,Cp)
-         Csig = .xray_data.GoF2*matmul(CS,transpose(.TLS_basis))
+         CS.to_product_of(Qt,Cp)
+         Csig = .xray_data.GoF2*matmul(CS,transpose(Qt))
+         if (.TLS_null_covariance.allocated) then
+            if (.TLS_null_covariance.dim1==.n_TLS_sigma) Csig = Csig + .xray_data.GoF2*.TLS_null_covariance
+         end
+         Qt.destroy
          do i = 1,.n_TLS_sigma
             var(i) = Csig(i,i)
          end
@@ -6175,6 +6283,9 @@ contains
          stdout.flush
       end
 
+      ! What the ADPs determine of Sigma, and its calculated value
+      if (.xray_data.show_TLS_null_space) .put_TLS_determinable_combinations(sv,Csig)
+
       ! Model selection
       .put_model_selection
 
@@ -6194,26 +6305,14 @@ contains
       sv :: VEC{REAL}, IN
       Csig :: MAT{REAL}, IN
 
-      Im,ax,Rm :: MAT{REAL}(3,3)
-      mom,r :: VEC{REAL}(3)
+      Rm :: MAT{REAL}(3,3)
       Gm,Sm,Sr,Er :: MAT{REAL}(6,6)
       c :: VEC{REAL}(21)
       ang,deg2,adeg,small :: REAL
-      b,i,j,p,q,m,pp,qq :: INT
+      i,j,p,q,m,pp,qq :: INT
 
-      ! The inertia tensor of the TLS body, and its axes
-      Im = ZERO
-      do b = 1,.n_TLS_atoms
-         r = .fragment_atom(b).position - .TLS_origin
-         do i = 1,3
-            Im(i,i) = Im(i,i) + .fragment_atom(b).mass*dot_product(r,r)
-            do j = 1,3
-               Im(i,j) = Im(i,j) - .fragment_atom(b).mass*r(i)*r(j)
-            end
-         end
-      end
-      Im.solve_symmetric_eigenproblem(mom,ax)
-      Rm = transpose(ax)
+      ! The axes of inertia of the TLS body
+      Rm = .TLS_inertial_axes
 
       ! Sigma of the rigid body, turned into those axes
       Gm = ZERO
@@ -6286,6 +6385,2982 @@ contains
          stdout.text("   "//trim(.TLS_element_str(Sr(i,1:3)*adeg,Er(i,1:3)*adeg)))
       end
       stdout.flush
+
+   end
+
+   TLS_inertial_axes result (res)
+   ! The principal axes of inertia of the TLS body about .TLS_origin, one
+   ! in each row, smallest moment first.
+      self :: IN
+      res :: MAT{REAL}(3,3)
+
+      Im,ax :: MAT{REAL}(3,3)
+      mom,r :: VEC{REAL}(3)
+      b,i,j :: INT
+
+      Im = ZERO
+      do b = 1,.n_TLS_atoms
+         r = .fragment_atom(b).position - .TLS_origin
+         do i = 1,3
+            Im(i,i) = Im(i,i) + .fragment_atom(b).mass*dot_product(r,r)
+            do j = 1,3
+               Im(i,j) = Im(i,j) - .fragment_atom(b).mass*r(i)*r(j)
+            end
+         end
+      end
+      Im.solve_symmetric_eigenproblem(mom,ax)
+      res = transpose(ax)
+
+   end
+
+   make_TLS_sigma_map(Gv,Tm) :: leaky
+   ! Make "Tm", which gives the elements of Sigma' = Gv Sigma Gv^T from
+   ! those of Sigma, both in the order of TLS_sigma_pairs: sigma' = Tm
+   ! sigma. "Gv" acts on the coordinates v = (t, lambda, Q_1 ... Q_K).
+      self :: IN
+      Gv :: MAT{REAL}, IN
+      Tm :: MAT{REAL}@, OUT
+
+      pr :: MAT{INT}@
+      n_sig,m,k,p,q,pp,qq :: INT
+
+      n_sig = .n_TLS_sigma
+      .TLS_sigma_pairs(pr)
+      Tm.create(n_sig,n_sig)
+      do m = 1,n_sig
+         p = pr(1,m)
+         q = pr(2,m)
+         do k = 1,n_sig
+            pp = pr(1,k)
+            qq = pr(2,k)
+            Tm(m,k) = Gv(p,pp)*Gv(q,qq)
+            if (pp/=qq) Tm(m,k) = Tm(m,k) + Gv(p,qq)*Gv(q,pp)
+         end
+      end
+
+      pr.destroy
+
+   end
+
+   make_TLS_sigma_rotation(Tm,Ti) :: leaky
+   ! Make "Tm", which turns the elements of Sigma, in the order of
+   ! TLS_sigma_pairs, from the crystal's Cartesian axes into the principal
+   ! axes of inertia of the TLS body, sigma' = Tm sigma, and "Ti", which
+   ! turns them back. The translations and the librations are turned; the
+   ! soft modes are not.
+      self :: IN
+      Tm,Ti :: MAT{REAL}@, OUT
+
+      Gv,GvT :: MAT{REAL}@
+      n_v,k :: INT
+
+      n_v = 6 + .n_soft_modes
+      Gv.create(n_v,n_v)
+      Gv = ZERO
+      Gv(1:3,1:3) = .TLS_inertial_axes
+      Gv(4:6,4:6) = Gv(1:3,1:3)
+      do k = 7,n_v
+         Gv(k,k) = ONE
+      end
+      GvT.create(n_v,n_v)
+      GvT = transpose(Gv)
+      .make_TLS_sigma_map(Gv,Tm)
+      .make_TLS_sigma_map(GvT,Ti)
+
+      GvT.destroy
+      Gv.destroy
+
+   end
+
+   make_TLS_site_operations(Dg,n_g) :: leaky
+   ! Make the operations of the site symmetry of the TLS body as they act
+   ! on the coordinates v = (t, lambda, Q_1 ... Q_K): "Dg(:,:,1:n_g)". A
+   ! rotation R of the space group belongs to the site symmetry when, about
+   ! .TLS_origin, it takes every atom of the body to an atom of the same
+   ! element. It turns t by R and lambda, an axial vector, by det(R) R.
+   ! The image of soft mode k is the mode moved with the atoms, and its
+   ! component along soft mode j is their mass-weighted scalar product.
+      self :: IN
+      Dg :: MAT3{REAL}@, OUT
+      n_g :: INT, OUT
+
+      seitz :: MAT3{REAL}@
+      image :: VEC{INT}@
+      R :: MAT{REAL}(3,3)
+      p,dk :: VEC{REAL}(3)
+      det,ma,val :: REAL
+      n_f,n_s,n_v,s,a,b,g,j,k :: INT
+      same,ok :: BIN
+
+      n_f = .n_TLS_atoms
+      n_s = .n_soft_modes
+      n_v = 6 + n_s
+      seitz = .xyz_seitz_matrices
+      Dg.create(n_v,n_v,seitz.dim3)
+      Dg = ZERO
+      n_g = 0
+      image.create(n_f)
+
+      do s = 1,seitz.dim3
+
+         ! Is this rotation new?
+         R = seitz(:,:,s)
+         same = FALSE
+         do g = 1,n_g
+            if (maxval(abs(Dg(1:3,1:3,g)-R))<TOL(6)) same = TRUE
+         end
+         if (same) cycle
+
+         ! Does it take the body onto itself? "image(a)" is where atom a goes.
+         ok = TRUE
+         do a = 1,n_f
+            p = matmul(R,.fragment_atom(a).position-.TLS_origin)
+            image(a) = 0
+            do b = 1,n_f
+               if (.fragment_atom(b).atomic_number/=.fragment_atom(a).atomic_number) cycle
+               if (norm2(.fragment_atom(b).position-.TLS_origin-p)>TOL(3)) cycle
+               image(a) = b
+               exit
+            end
+            if (image(a)==0) ok = FALSE
+         end
+         if (NOT ok) cycle
+
+         ! The operation on v
+         n_g = n_g + 1
+         det = R(1,1)*(R(2,2)*R(3,3)-R(2,3)*R(3,2)) &
+             - R(1,2)*(R(2,1)*R(3,3)-R(2,3)*R(3,1)) &
+             + R(1,3)*(R(2,1)*R(3,2)-R(2,2)*R(3,1))
+         Dg(1:3,1:3,n_g) = R
+         Dg(4:6,4:6,n_g) = det*R
+         do k = 1,n_s
+         do j = 1,n_s
+            val = ZERO
+            do a = 1,n_f
+               b = image(a)
+               ma = .fragment_atom(a).mass*MASS_OF_ELECTRON_PER_AMU
+               dk = matmul(R,.soft_mode_vectors(3*a-2:3*a,k))
+               val = val + ma*dot_product(.soft_mode_vectors(3*b-2:3*b,j),dk)
+            end
+            ! A component that is one or zero but for noise in the modes
+            if (abs(val)<TOL(3)) val = ZERO
+            if (abs(abs(val)-ONE)<TOL(3)) val = sign(ONE,val)
+            Dg(6+j,6+k,n_g) = val
+         end
+         end
+
+      end
+
+      image.destroy
+      seitz.destroy
+
+   end
+
+   make_TLS_symmetric_sigma(Zs) :: leaky
+   ! Make "Zs", whose columns are an orthonormal basis of the elements of
+   ! Sigma, in the order of TLS_sigma_pairs, that every operation of the
+   ! site symmetry of the TLS body leaves unchanged: Sigma = Dg Sigma Dg^T.
+      self :: IN
+      Zs :: MAT{REAL}@, OUT
+
+      Dg :: MAT3{REAL}@
+      Gv,Tg,CtC,evec :: MAT{REAL}@
+      eval :: VEC{REAL}@
+      big :: REAL
+      n_sig,n_v,n_g,g,i,j,k :: INT
+
+      n_sig = .n_TLS_sigma
+      n_v = 6 + .n_soft_modes
+      .make_TLS_site_operations(Dg,n_g)
+
+      ! The conditions (Tg - 1) sigma = 0, as their normal matrix
+      CtC.create(n_sig,n_sig)
+      CtC = ZERO
+      Gv.create(n_v,n_v)
+      do g = 1,n_g
+         Gv = Dg(:,:,g)
+         .make_TLS_sigma_map(Gv,Tg)
+         do i = 1,n_sig
+            Tg(i,i) = Tg(i,i) - ONE
+         end
+         CtC = CtC + matmul(transpose(Tg),Tg)
+         Tg.destroy
+      end
+
+      ! Its null space
+      eval.create(n_sig)
+      evec.create(n_sig,n_sig)
+      CtC.solve_symmetric_eigenproblem(eval,evec)
+      big = max(maxval(abs(eval)),ONE)
+      k = count(abs(eval)<=TOL(6)*big)
+      Zs.create(n_sig,k)
+      j = 0
+      do i = 1,n_sig
+         if (abs(eval(i))>TOL(6)*big) cycle
+         j = j + 1
+         Zs(:,j) = evec(:,i)
+      end
+
+      evec.destroy; eval.destroy
+      Gv.destroy; CtC.destroy; Dg.destroy
+
+   end
+
+   make_TLS_site_group(pg,Dg,n_g,map,frame) :: leaky
+   ! Make the point group "pg" of the site of the TLS body. "Dg(:,:,1:n_g)"
+   ! are the operations of the site on the coordinates v
+   ! (make_TLS_site_operations), operation g is element "map(g)" of "pg",
+   ! and "frame" has the x, y and z axes of "pg" in its rows. Where the
+   ! group allows a choice of axes, x is along the principal axis of
+   ! inertia with the largest moment that is allowed, and z along the
+   ! next. "pg" is left deallocated if none of the 32 crystallographic
+   ! point groups fits.
+      self :: IN
+      pg :: POINTGROUP@, OUT
+      Dg :: MAT3{REAL}@, OUT
+      n_g :: INT, OUT
+      map :: VEC{INT}@, OUT
+      frame :: MAT{REAL}(3,3), OUT
+
+      list :: STR(len=128)
+      sym :: STR(len=4)
+      ord :: VEC{INT}(32)
+      Rg :: MAT3{REAL}@
+      Rm,axes :: MAT{REAL}(3,3)
+      i :: INT
+      found :: BIN
+
+      list = "c1  ci  cs  c2  c2h c2v d2  d2h c3  s6  c3v d3  d3d c3h c4  s4  " // &
+             "c4h c4v d2d d4  d4h c6  c6h c6v d3h d6  d6h t   th  td  o   oh  "
+      ord = [1,2,2,2,4,4,4,8,3,6,6,6,12,6,4,4,8,8,8,8,16,6,12,12,12,12,24,12,24,24,24,48]
+
+      .make_TLS_site_operations(Dg,n_g)
+      Rg.create(3,3,n_g)
+      Rg = Dg(1:3,1:3,1:n_g)
+      map.create(n_g)
+      map = 0
+      frame = ZERO
+
+      ! The axes of inertia, largest moment first
+      Rm = .TLS_inertial_axes
+      axes(1,:) = Rm(3,:)
+      axes(2,:) = Rm(2,:)
+      axes(3,:) = Rm(1,:)
+
+      ! The first group of the right order whose matrices these are
+      do i = 1,32
+         if (ord(i)/=n_g) cycle
+         sym = list(4*i-3:4*i)
+         pg.create(trim(sym))
+         pg.find_frame_for(Rg,axes,frame,map,found)
+         if (found) exit
+         pg.destroy
+      end
+
+      Rg.destroy
+
+   end
+
+   TLS_operation_name(R) result (res)
+   ! Return a short name for the rotation "R" of the site of the TLS body:
+   ! E, i, Cn, m (a mirror) or Sn, followed in brackets by the principal
+   ! axis of inertia, 1, 2 or 3, that is its axis, or the normal of the
+   ! mirror, if one of them is.
+      self :: IN
+      R :: MAT{REAL}(3,3), IN
+      res :: STR
+
+      Pm,Mm,Rm :: MAT{REAL}(3,3)
+      det,tr,big,nrm,ang :: REAL
+      n,i,col :: INT
+
+      Pm = R
+      det = Pm(1,1)*(Pm(2,2)*Pm(3,3)-Pm(2,3)*Pm(3,2)) &
+          - Pm(1,2)*(Pm(2,1)*Pm(3,3)-Pm(2,3)*Pm(3,1)) &
+          + Pm(1,3)*(Pm(2,1)*Pm(3,2)-Pm(2,2)*Pm(3,1))
+      if (det<ZERO) Pm = -Pm
+      tr = Pm(1,1) + Pm(2,2) + Pm(3,3)
+
+      ! The identity and the inversion have no axis
+      if (tr>THREE-TOL(3)) then
+         res = "E"
+         if (det<ZERO) res = "i"
+         return
+      end
+
+      ! The order of the rotation; -Cn is a mirror for n = 2, else S4, S6, S3
+      ang = acos(max(-ONE,min(ONE,HALF*(tr-ONE))))
+      n = nint(TWO*PI/ang)
+      if (det>ZERO) then
+         res = "C"//trim(n.to_str)
+      else
+         select case (n)
+         case (2);     res = "m"
+         case (3);     res = "S6"
+         case (4);     res = "S4"
+         case (6);     res = "S3"
+         case default; res = "S?"
+         end
+      end
+
+      ! Its axis
+      Mm = Pm + transpose(Pm)
+      do i = 1,3
+         Mm(i,i) = Mm(i,i) - (tr-ONE)
+      end
+      col = 1
+      big = ZERO
+      do i = 1,3
+         nrm = norm2(Mm(:,i))
+         if (nrm<=big) cycle
+         big = nrm
+         col = i
+      end
+      Rm = .TLS_inertial_axes
+      do i = 1,3
+         if (abs(dot_product(Rm(i,:),Mm(:,col)))<(ONE-TOL(3))*big) cycle
+         res = trim(res)//"("//trim(i.to_str)//")"
+      end
+
+   end
+
+   make_TLS_coordinate_species(lab,total) :: leaky
+   ! Make "lab(p)", the symmetry species, in the point group of the site,
+   ! of coordinate p of v = (t, lambda, Q_1 ... Q_K), with t and lambda
+   ! along the principal axes of inertia; it is blank if the site
+   ! operations mix the coordinate with others. "total" is the species of
+   ! all the coordinates together, which gives the size of each block of
+   ! Sigma and of the force constants.
+      self :: IN
+      lab :: VEC{STR}@, OUT
+      total :: STR, OUT
+
+      pg :: POINTGROUP@
+      Dg :: MAT3{REAL}@
+      map :: VEC{INT}@
+      Gv,Dt :: MAT{REAL}@
+      chi,chi_all :: VEC{REAL}@
+      frame :: MAT{REAL}(3,3)
+      n_v,n_g,g,p,k :: INT
+
+      n_v = 6 + .n_soft_modes
+      lab.create(n_v)
+      lab = " "
+      total = "?"
+      .make_TLS_site_group(pg,Dg,n_g,map,frame)
+      if (pg.deallocated) then
+         map.destroy; Dg.destroy
+         return
+      end
+
+      ! The operations with t and lambda along the axes of inertia
+      Gv.create(n_v,n_v)
+      Gv = ZERO
+      Gv(1:3,1:3) = .TLS_inertial_axes
+      Gv(4:6,4:6) = Gv(1:3,1:3)
+      do k = 7,n_v
+         Gv(k,k) = ONE
+      end
+      Dt.create(n_v,n_v)
+      chi.create(pg.order)
+      chi_all.create(pg.order)
+      chi_all = ZERO
+      do p = 1,n_v
+         do g = 1,n_g
+            Dt = matmul(Gv,matmul(Dg(:,:,g),transpose(Gv)))
+            chi(map(g)) = Dt(p,p)
+         end
+         chi_all = chi_all + chi
+         if (any(abs(abs(chi)-ONE)>TOL(3))) cycle
+         lab(p) = pg.species_of(chi)
+      end
+      total = pg.species_of(chi_all)
+
+      chi_all.destroy; chi.destroy; Dt.destroy; Gv.destroy
+      map.destroy; Dg.destroy; pg.destroy
+
+   end
+
+   make_TLS_mode_species(Yv,val,Gh,Gi,lab) :: leaky
+   ! Make "lab(j)", the symmetry species, in the point group of the site,
+   ! of mode j of the TLS body. The modes are the columns of "Yv", the
+   ! orthonormal eigenvectors of G^1/2 Sigma G^1/2 with eigenvalues "val"
+   ! in order; "Gh" is G^1/2 and "Gi" its inverse (make_TLS_mass_roots).
+   ! An operation Dg of the site turns mode y into G^1/2 Dg G^-1/2 y. Modes
+   ! with the same eigenvalue are taken together and get the same label.
+      self :: IN
+      Yv,Gh,Gi :: MAT{REAL}, IN
+      val :: VEC{REAL}, IN
+      lab :: VEC{STR}@, OUT
+
+      pg :: POINTGROUP@
+      Dg :: MAT3{REAL}@
+      map :: VEC{INT}@
+      Ds :: MAT{REAL}@
+      chi :: VEC{REAL}@
+      frame :: MAT{REAL}(3,3)
+      n_v,n_m,n_g,g,j,first,last :: INT
+
+      n_v = Yv.dim1
+      n_m = Yv.dim2
+      lab.create(n_m)
+      lab = "?"
+      .make_TLS_site_group(pg,Dg,n_g,map,frame)
+      if (pg.deallocated) then
+         map.destroy; Dg.destroy
+         return
+      end
+
+      Ds.create(n_v,n_v)
+      chi.create(pg.order)
+      first = 1
+      do
+         if (first>n_m) exit
+
+         ! The modes with the same eigenvalue as this one
+         last = first
+         do
+            if (last==n_m) exit
+            if (abs(val(last+1)-val(first))>TOL(6)*(abs(val(last+1))+abs(val(first)))) exit
+            last = last + 1
+         end
+
+         ! Their character under each operation
+         chi = ZERO
+         do g = 1,n_g
+            Ds = matmul(Gh,matmul(Dg(:,:,g),Gi))
+            do j = first,last
+               chi(map(g)) = chi(map(g)) + dot_product(Yv(:,j),matmul(Ds,Yv(:,j)))
+            end
+         end
+         lab(first:last) = pg.species_of(chi)
+         first = last + 1
+
+      end
+
+      chi.destroy; Ds.destroy
+      map.destroy; Dg.destroy; pg.destroy
+
+   end
+
+   put_TLS_site_symmetry
+   ! Put the point group of the site of the TLS body: its axes, its
+   ! operations with the character of each symmetry species, and the
+   ! species of the coordinates v = (t, lambda, Q_1 ... Q_K).
+      self :: IN
+
+      pg :: POINTGROUP@
+      Dg :: MAT3{REAL}@
+      map :: VEC{INT}@
+      lab :: VEC{STR}@
+      frame,Rm,Fi :: MAT{REAL}(3,3)
+      line,total,name :: STR
+      n_g,n_v,g,i,p,pos,ich :: INT
+
+      .make_TLS_site_group(pg,Dg,n_g,map,frame)
+      stdout.text("Symmetry of the site of the TLS body:")
+      stdout.flush
+      if (pg.deallocated) then
+         stdout.text("No crystallographic point group fits the operations of the site.")
+         stdout.flush
+         map.destroy; Dg.destroy
+         return
+      end
+      stdout.show("Point group                     =",trim(pg.symbol))
+      stdout.show("No. of operations               =",n_g)
+      stdout.flush
+
+      stdout.text("The axes x, y and z of the point group, one in each row, as")
+      stdout.text("components along the principal axes of inertia 1, 2 and 3:")
+      Rm = .TLS_inertial_axes
+      Fi = matmul(frame,transpose(Rm))
+      do i = 1,3
+         stdout.put(Fi(i,1)); stdout.put(Fi(i,2)); stdout.put(Fi(i,3))
+         stdout.flush
+      end
+      stdout.flush
+
+      stdout.text("The operations, and the character of each species. The number in")
+      stdout.text("brackets is the axis of inertia along the axis of a rotation or")
+      stdout.text("the normal of a mirror m:")
+      stdout.flush
+      line = " "
+      line(1:12) = "Operation"
+      do i = 1,pg.n_irrep
+         pos = 13 + 6*(i-1)
+         line(pos:pos+5) = pg.irrep(i).label
+      end
+      stdout.text(trim(line))
+      do g = 1,n_g
+         line = " "
+         name = .TLS_operation_name(Dg(1:3,1:3,g))
+         line(1:12) = name(1:12)
+         do i = 1,pg.n_irrep
+            pos = 13 + 6*(i-1)
+            ich = nint(pg.irrep(i).chi(map(g)))
+            name = ich.to_str
+            line(pos:pos+5) = name(1:6)
+         end
+         stdout.text(trim(line))
+      end
+      stdout.flush
+
+      ! The species of the coordinates
+      .make_TLS_coordinate_species(lab,total)
+      n_v = lab.dim
+      stdout.text("The species of the coordinates, with t and lambda along the axes")
+      stdout.text("of inertia; a coordinate that the operations mix with others has")
+      stdout.text("none:")
+      line = " "
+      do p = 1,n_v
+         i = p
+         name = "t"
+         if (p>3) then
+            i = p - 3
+            name = "l"
+         end
+         if (p>6) then
+            i = p - 6
+            name = "Q"
+         end
+         name = trim(name)//trim(i.to_str)
+         line = trim(line)//"  "//trim(name)//" "//trim(lab(p))
+      end
+      stdout.text(trim(line))
+      stdout.show("All the coordinates together    =",trim(total))
+      stdout.flush
+
+      lab.destroy
+      map.destroy; Dg.destroy; pg.destroy
+
+   end
+
+   make_TLS_sigma_labels(lab,fac) :: leaky
+   ! Make "lab", a name for each element of Sigma in the order of
+   ! TLS_sigma_pairs, and "fac", the factor that takes it from atomic units
+   ! to the units it is put in. T is in A^2; L in deg^2; S in A deg, with
+   ! its first index for lambda and its second for t; the amplitude "a" of
+   ! a soft mode is in atomic units; "Ct", the covariance of a soft mode
+   ! with a translation, in au A; "Cl", of a soft mode with a libration, in
+   ! au deg; and "Cq", of two soft modes, in au. For Ct and Cl the first
+   ! index is the soft mode.
+      self :: IN
+      lab :: VEC{STR}@, OUT
+      fac :: VEC{REAL}@, OUT
+
+      pr :: MAT{INT}@
+      ang,deg :: REAL
+      m,p,q,i,j :: INT
+
+      ang = ANGSTROM_PER_BOHR
+      deg = 180d0/PI
+      .TLS_sigma_pairs(pr)
+      lab.create(pr.dim2)
+      fac.create(pr.dim2)
+      do m = 1,pr.dim2
+         p = pr(1,m)
+         q = pr(2,m)
+         if (q<=3) then
+            lab(m) = "T"//trim(p.to_str)//trim(q.to_str)
+            fac(m) = ang*ang
+         else if (p>=4 AND q<=6) then
+            i = p - 3
+            j = q - 3
+            lab(m) = "L"//trim(i.to_str)//trim(j.to_str)
+            fac(m) = deg*deg
+         else if (q<=6) then
+            i = q - 3
+            lab(m) = "S"//trim(i.to_str)//trim(p.to_str)
+            fac(m) = ang*deg
+         else if (p==q) then
+            i = p - 6
+            lab(m) = "a"//trim(i.to_str)
+            fac(m) = ONE
+         else if (p<=3) then
+            i = q - 6
+            lab(m) = "Ct"//trim(i.to_str)//","//trim(p.to_str)
+            fac(m) = ang
+         else if (p<=6) then
+            i = q - 6
+            j = p - 3
+            lab(m) = "Cl"//trim(i.to_str)//","//trim(j.to_str)
+            fac(m) = deg
+         else
+            i = p - 6
+            j = q - 6
+            lab(m) = "Cq"//trim(i.to_str)//","//trim(j.to_str)
+            fac(m) = ONE
+         end
+      end
+
+      pr.destroy
+
+   end
+
+   pick_independent_columns(A,order,tol,picked,n_picked) :: leaky
+   ! Go through the columns of "A" in the given "order" and pick each one
+   ! that is linearly independent of those already picked. Their indices
+   ! are "picked(1:n_picked)". A column counts as dependent when what is
+   ! left of it, after the picked ones are projected out, is shorter than
+   ! "tol" times its length.
+      self :: IN
+      A :: MAT{REAL}, IN
+      order :: VEC{INT}, IN
+      tol :: REAL, IN
+      picked :: VEC{INT}@, OUT
+      n_picked :: INT, OUT
+
+      Qm :: MAT{REAL}@
+      w :: VEC{REAL}@
+      wl :: REAL
+      i,j,c,rep :: INT
+
+      Qm.create(A.dim1,A.dim2)
+      w.create(A.dim1)
+      picked.create(A.dim2)
+      picked = 0
+      n_picked = 0
+      do i = 1,order.dim
+         c = order(i)
+         w = A(:,c)
+         wl = norm2(w)
+         if (wl<=ZERO) cycle
+         ! Projected out twice, for accuracy
+         do rep = 1,2
+            do j = 1,n_picked
+               w = w - dot_product(Qm(:,j),w)*Qm(:,j)
+            end
+         end
+         if (norm2(w)<=tol*wl) cycle
+         n_picked = n_picked + 1
+         picked(n_picked) = c
+         Qm(:,n_picked) = w/norm2(w)
+      end
+
+      w.destroy
+      Qm.destroy
+
+   end
+
+   make_TLS_determinable(el,Pm,Jm,cj,Ns,n_r) :: leaky
+   ! In the principal axes of inertia of the TLS body make: "el", the
+   ! elements of Sigma, in the order of TLS_sigma_pairs, that the site
+   ! symmetry leaves independent; "Pm", every element of Sigma per unit of
+   ! each of those; "Jm", the derivative of the ADPs of every TLS body atom
+   ! with respect to them, and "cj", the length of each of its columns;
+   ! "n_r", the rank of Jm, which is the number of combinations of the
+   ! independent elements that the ADPs determine; and "Ns", whose columns
+   ! are an orthonormal basis of the changes that alter no ADP, with
+   ! independent element i in units of 1/cj(i). See
+   ! docs/TASK_ON_MODE_FITTING.md section 12.
+      self :: IN
+      el :: VEC{INT}@, OUT
+      Pm,Jm,Ns :: MAT{REAL}@, OUT
+      cj :: VEC{REAL}@, OUT
+      n_r :: INT, OUT
+   ENSURE(.fragment_info_made,"no fragment info")
+
+      Rall,Z,Tm,Ti,Zr,Zi,ZrT,RT,JtJ,evec :: MAT{REAL}@
+      eval,x,rhs :: VEC{REAL}@
+      order,picked :: VEC{INT}@
+      big,ref :: REAL
+      n_sig,n_f,k,k2,g,i,j,d :: INT
+
+      n_sig = .n_TLS_sigma
+      n_f = .n_TLS_atoms
+
+      ! d U / d sigma for every TLS body atom
+      Rall.create(6*n_f,n_sig)
+      do g = 1,n_f
+         Rall(6*g-5:6*g,:) = .TLS_response(g)
+      end
+
+      ! The site-symmetric sigma, turned into the axes of inertia. A row
+      ! that the symmetry makes zero is set to zero.
+      .make_TLS_symmetric_sigma(Z)
+      k = Z.dim2
+      .make_TLS_sigma_rotation(Tm,Ti)
+      Zr.create(n_sig,k)
+      Zr.to_product_of(Tm,Z)
+      do i = 1,n_sig
+         if (norm2(Zr(i,:))<TOL(6)) Zr(i,:) = ZERO
+      end
+
+      ! The independent elements: the rows of Zr, picked in order
+      order.create(n_sig)
+      do i = 1,n_sig
+         order(i) = i
+      end
+      ZrT.create(k,n_sig)
+      ZrT = transpose(Zr)
+      .pick_independent_columns(ZrT,order,TOL(6),picked,k2)
+      DIE_IF(k2/=k,"TLS: could not choose the independent elements of Sigma")
+      el.create(k)
+      el = picked(1:k)
+
+      ! Every element per unit of the independent ones. Zi holds the
+      ! picked rows as its columns, and row i of Pm solves Zi x = row i.
+      Zi.create(k,k)
+      do j = 1,k
+         Zi(:,j) = Zr(el(j),:)
+      end
+      Pm.create(n_sig,k)
+      x.create(k)
+      rhs.create(k)
+      do i = 1,n_sig
+         rhs = Zr(i,:)
+         Zi.solve_linear_equation(rhs,x)
+         Pm(i,:) = x
+      end
+      do i = 1,n_sig
+      do j = 1,k
+         if (abs(Pm(i,j))<TOL(6)) Pm(i,j) = ZERO
+      end
+      end
+
+      ! d U / d (independent element), and the length of each column
+      RT.create(6*n_f,n_sig)
+      RT.to_product_of(Rall,Ti)
+      Jm.create(6*n_f,k)
+      Jm.to_product_of(RT,Pm)
+      ! A column that is zero but for rounding, as for tr S, is set to
+      ! zero: "ref" is its length if nothing in it cancelled.
+      cj.create(k)
+      do j = 1,k
+         cj(j) = norm2(Jm(:,j))
+         ref = ZERO
+         do i = 1,n_sig
+            ref = ref + (Pm(i,j)*norm2(RT(:,i)))**2
+         end
+         if (cj(j)>TOL(8)*sqrt(ref)) cycle
+         Jm(:,j) = ZERO
+         cj(j) = ONE
+      end
+
+      ! Its rank, and the directions that it does not see
+      JtJ.create(k,k)
+      do i = 1,k
+      do j = 1,k
+         JtJ(i,j) = dot_product(Jm(:,i),Jm(:,j))/(cj(i)*cj(j))
+      end
+      end
+      eval.create(k)
+      evec.create(k,k)
+      JtJ.solve_symmetric_eigenproblem(eval,evec)
+      big = max(maxval(abs(eval)),TOL(10))
+      n_r = count(eval>TOL(10)*big)
+      d = k - n_r
+      Ns.create(k,d)
+      j = 0
+      do i = 1,k
+         if (eval(i)>TOL(10)*big) cycle
+         j = j + 1
+         Ns(:,j) = evec(:,i)
+      end
+
+      evec.destroy; eval.destroy; JtJ.destroy; RT.destroy
+      rhs.destroy; x.destroy; Zi.destroy
+      picked.destroy; ZrT.destroy; order.destroy
+      Zr.destroy; Ti.destroy; Tm.destroy
+      Z.destroy; Rall.destroy
+
+   end
+
+   make_TLS_null_basis(Jm,cj,order,n_ref,ref,fix,Gf) :: leaky
+   ! Divide the independent elements of Sigma into refined ones, "ref",
+   ! and fixed ones, "fix", and make "Gf", which gives the columns of "Jm"
+   ! for the fixed elements from those for the refined ones: J_fix = J_ref
+   ! Gf. "Jm" is the derivative of the ADPs with respect to the elements
+   ! and "cj" the length of each of its columns. The elements are taken in
+   ! the given "order"; one is refined if its column is linearly
+   ! independent of those already taken, and fixed otherwise. "n_ref" is
+   ! the rank of "Jm", the number to refine: the test for independence is
+   ! loosened until that many are found, since noise in the soft modes
+   ! leaves an undetermined direction not exactly so. Changing
+   ! fixed element f by one and the refined elements by -Gf(:,f) changes
+   ! no ADP. See docs/TASK_ON_MODE_FITTING.md section 12.
+      self :: IN
+      Jm :: MAT{REAL}, IN
+      cj :: VEC{REAL}, IN
+      order :: VEC{INT}, IN
+      n_ref :: INT, IN
+      ref,fix :: VEC{INT}@, OUT
+      Gf :: MAT{REAL}@, OUT
+
+      Js,JE,JtJ :: MAT{REAL}@
+      rhs,x,col :: VEC{REAL}@
+      picked :: VEC{INT}@
+      tol :: REAL
+      k,n_r,d,i,j,f :: INT
+
+      k = Jm.dim2
+
+      ! The columns, each of unit length, and the independent ones
+      Js.create(Jm.dim1,k)
+      do j = 1,k
+         Js(:,j) = Jm(:,j)/cj(j)
+      end
+      tol = TOL(7)
+      do
+         picked.destroy
+         .pick_independent_columns(Js,order,tol,picked,n_r)
+         if (n_r<=n_ref OR tol>TOL(3)) exit
+         tol = TEN*tol
+      end
+      DIE_IF(n_r/=n_ref,"TLS: could not divide Sigma into refined and fixed elements")
+      d = k - n_r
+      ref.create(n_r)
+      ref = picked(1:n_r)
+      fix.create(d)
+      f = 0
+      do i = 1,k
+         j = order(i)
+         if (any(ref==j)) cycle
+         f = f + 1
+         fix(f) = j
+      end
+
+      ! Each fixed column from the refined ones, by least squares
+      JE.create(Jm.dim1,n_r)
+      do i = 1,n_r
+         JE(:,i) = Js(:,ref(i))
+      end
+      JtJ.create(n_r,n_r)
+      JtJ.to_product_of(JE,JE,transpose_a=TRUE)
+      Gf.create(n_r,d)
+      rhs.create(n_r)
+      x.create(n_r)
+      col.create(Jm.dim1)
+      do f = 1,d
+         col = Js(:,fix(f))
+         rhs.to_product_of(JE,col,transpose_a=TRUE)
+         JtJ.solve_linear_equation(rhs,x)
+         do i = 1,n_r
+            Gf(i,f) = x(i)*cj(fix(f))/cj(ref(i))
+         end
+      end
+
+      col.destroy; x.destroy; rhs.destroy
+      JtJ.destroy; JE.destroy; picked.destroy; Js.destroy
+
+   end
+
+   make_elementary_null_vectors(Ns,Em,n_e) :: leaky
+   ! From "Ns", whose columns span a null space, make its elementary
+   ! vectors, the columns "Em(:,1:n_e)": those with a smallest set of
+   ! nonzero components, each scaled so that its largest component is one.
+   ! A vector of the null space is elementary when the rows of "Ns" for its
+   ! zero components have rank one less than the number of columns, so
+   ! every set of that many rows is tried. "n_e" is -1 if there are too
+   ! many sets to try.
+      self :: IN
+      Ns :: MAT{REAL}, IN
+      Em :: MAT{REAL}@, OUT
+      n_e :: INT, OUT
+
+      Ms,MtM,evec :: MAT{REAL}@
+      eval,v,cvec :: VEC{REAL}@
+      act,comb :: VEC{INT}@
+      big,n_try :: REAL
+      k,d,m,i,j,e,imax :: INT
+      usable,found :: BIN
+
+      k = Ns.dim1
+      d = Ns.dim2
+      n_e = 0
+      Em.create(k,200)
+      Em = ZERO
+      if (d==0) return
+
+      ! The rows that are not zero, and the number of sets of d-1 of them
+      act.create(k)
+      m = 0
+      do i = 1,k
+         if (norm2(Ns(i,:))<TOL(8)) cycle
+         m = m + 1
+         act(m) = i
+      end
+      n_try = ONE
+      do i = 1,d-1
+         n_try = n_try*(m-i+1)/i
+      end
+      if (m<d-1 OR n_try>3d5) then
+         n_e = -1
+         act.destroy
+         return
+      end
+
+      v.create(k)
+      cvec.create(d)
+      eval.create(d)
+      evec.create(d,d)
+      MtM.create(d,d)
+      Ms.create(max(d-1,1),d)
+      comb.create(max(d-1,1))
+      do i = 1,d-1
+         comb(i) = i
+      end
+
+      do
+
+         ! The vector of the null space that is zero on this set of rows
+         usable = TRUE
+         cvec = ONE
+         if (d>1) then
+            do i = 1,d-1
+               Ms(i,:) = Ns(act(comb(i)),:)
+            end
+            MtM.to_product_of(Ms,Ms,transpose_a=TRUE)
+            MtM.solve_symmetric_eigenproblem(eval,evec)
+            usable = eval(2)>TOL(10)
+            cvec = evec(:,1)
+         end
+
+         ! Scale it, and keep it if it is new
+         if (usable) then
+            v = matmul(Ns,cvec)
+            big = maxval(abs(v))
+            imax = 0
+            do i = 1,k
+               if (abs(v(i))<0.999999d0*big) cycle
+               imax = i
+               exit
+            end
+            v = v/v(imax)
+            do i = 1,k
+               if (abs(v(i))<TOL(6)) v(i) = ZERO
+            end
+            found = FALSE
+            do e = 1,n_e
+               if (maxval(abs(Em(:,e)-v))<TOL(4)) found = TRUE
+            end
+            if (NOT found AND n_e<Em.dim2) then
+               n_e = n_e + 1
+               Em(:,n_e) = v
+            end
+         end
+
+         ! The next set of rows
+         if (d==1) exit
+         i = d - 1
+         do
+            if (i<1) exit
+            if (comb(i)<m-(d-1)+i) exit
+            i = i - 1
+         end
+         if (i<1) exit
+         comb(i) = comb(i) + 1
+         do j = i+1,d-1
+            comb(j) = comb(j-1) + 1
+         end
+
+      end
+
+      comb.destroy; Ms.destroy; MtM.destroy
+      evec.destroy; eval.destroy; cvec.destroy; v.destroy
+      act.destroy
+
+   end
+
+   make_TLS_calculated_sigma(S0,Hv,Gm,freq,n_bad) :: leaky
+   ! From .fragment_force_constants make "S0", the harmonic covariance of
+   ! the model's coordinates v = (t, lambda, Q_1 ... Q_K) at
+   ! .fragment_force_temperature. Each mode of the force constants, with
+   ! the rigid-body motions left in, is expressed in those coordinates by a
+   ! mass-weighted least-squares fit, and adds its harmonic <Q^2>. Also
+   ! made: "Hv" and "Gm", the force constants and the masses in the
+   ! coordinates v, F^T H F and F^T M F with F the displacement of every
+   ! atom per unit coordinate; "freq", the frequencies of the modes in
+   ! cm^-1, negative for imaginary; and "n_bad", how many are below 1
+   ! cm^-1 or imaginary. If any is, the force constants do not hold the
+   ! body in place, there is no covariance, and "S0" is zero. See
+   ! docs/TASK_ON_MODE_FITTING.md section 12.
+      self :: IN
+      S0,Hv,Gm :: MAT{REAL}@, OUT
+      freq :: VEC{REAL}@, OUT
+      n_bad :: INT, OUT
+   ENSURE(.fragment_force_constants.allocated,"no force constants")
+
+      Fv,MF,HF,Hm,evec :: MAT{REAL}@
+      rm,eval,x,w,rhs :: VEC{REAL}@
+      kT,om,amp,tiny :: REAL
+      n,n3,n_v,g,i,j,k :: INT
+
+      n = .n_TLS_atoms
+      n3 = 3*n
+      n_v = 6 + .n_soft_modes
+
+      ! The displacement of every atom per unit coordinate, and 1/sqrt(mass)
+      Fv.create(n3,n_v)
+      rm.create(n3)
+      do g = 1,n
+         Fv(3*g-2:3*g,:) = .TLS_displacement_mx(g)
+         rm(3*g-2:3*g) = ONE/sqrt(.fragment_atom(g).mass*MASS_OF_ELECTRON_PER_AMU)
+      end
+
+      ! The masses and the force constants in the coordinates v
+      MF.create(n3,n_v)
+      do i = 1,n3
+         MF(i,:) = Fv(i,:)/(rm(i)*rm(i))
+      end
+      Gm.create(n_v,n_v)
+      Gm.to_product_of(Fv,MF,transpose_a=TRUE)
+      HF.create(n3,n_v)
+      HF.to_product_of(.fragment_force_constants,Fv)
+      Hv.create(n_v,n_v)
+      Hv.to_product_of(Fv,HF,transpose_a=TRUE)
+
+      ! The modes of the mass-weighted force constants
+      Hm.create(n3,n3)
+      do i = 1,n3
+      do j = 1,n3
+         Hm(i,j) = rm(i)*.fragment_force_constants(i,j)*rm(j)
+      end
+      end
+      eval.create(n3)
+      evec.create(n3,n3)
+      Hm.solve_symmetric_eigenproblem(eval,evec)
+      freq.create(n3)
+      tiny = (ONE/WAVENUMBER_PER_HARTREE)**2
+      n_bad = 0
+      do k = 1,n3
+         if (eval(k)>ZERO) then; freq(k) =  sqrt( eval(k))*WAVENUMBER_PER_HARTREE
+         else;                   freq(k) = -sqrt(-eval(k))*WAVENUMBER_PER_HARTREE
+         end
+         if (eval(k)<=tiny) n_bad = n_bad + 1
+      end
+
+      ! The covariance: each mode in the coordinates v, times its <Q^2>
+      S0.create(n_v,n_v)
+      S0 = ZERO
+      if (n_bad==0) then
+         kT = .fragment_force_temperature/KELVIN_PER_HARTREE
+         x.create(n3)
+         w.create(n_v)
+         rhs.create(n_v)
+         do k = 1,n3
+            om = sqrt(eval(k))
+            amp = HALF/om
+            if (kT>ZERO) amp = amp/tanh(HALF*om/kT)
+            x = rm*evec(:,k)
+            rhs.to_product_of(MF,x,transpose_a=TRUE)
+            Gm.solve_linear_equation(rhs,w)
+            do i = 1,n_v
+            do j = 1,n_v
+               S0(i,j) = S0(i,j) + amp*w(i)*w(j)
+            end
+            end
+         end
+         rhs.destroy; w.destroy; x.destroy
+      end
+
+      evec.destroy; eval.destroy; Hm.destroy
+      HF.destroy; MF.destroy; rm.destroy; Fv.destroy
+
+   end
+
+   make_TLS_calculated_elements(s_in,wbar,freq,n_bad) :: leaky
+   ! From .fragment_force_constants make, in the principal axes of inertia
+   ! of the TLS body: "s_in", the elements of the calculated covariance
+   ! (make_TLS_calculated_sigma) in the order of TLS_sigma_pairs; and
+   ! "wbar", a frequency in cm^-1 for each coordinate of v = (t, lambda,
+   ! Q_1 ... Q_K): the square root of its diagonal force constant divided
+   ! by its mass. "freq" and "n_bad" are as made by
+   ! make_TLS_calculated_sigma; if "n_bad" is not zero "s_in" is zero.
+      self :: IN
+      s_in,wbar,freq :: VEC{REAL}@, OUT
+      n_bad :: INT, OUT
+
+      S0,Hv,Gm,Tm,Ti :: MAT{REAL}@
+      s_el,h_el,g_el,h_in,g_in :: VEC{REAL}@
+      pr :: MAT{INT}@
+      n_sig,n_v,m :: INT
+
+      n_sig = .n_TLS_sigma
+      n_v = 6 + .n_soft_modes
+      .make_TLS_calculated_sigma(S0,Hv,Gm,freq,n_bad)
+      .make_TLS_sigma_rotation(Tm,Ti)
+      .TLS_sigma_pairs(pr)
+
+      ! The three matrices as elements, turned into the axes of inertia
+      s_el.create(n_sig); h_el.create(n_sig); g_el.create(n_sig)
+      do m = 1,n_sig
+         s_el(m) = S0(pr(1,m),pr(2,m))
+         h_el(m) = Hv(pr(1,m),pr(2,m))
+         g_el(m) = Gm(pr(1,m),pr(2,m))
+      end
+      s_in.create(n_sig); h_in.create(n_sig); g_in.create(n_sig)
+      s_in.to_product_of(Tm,s_el)
+      h_in.to_product_of(Tm,h_el)
+      g_in.to_product_of(Tm,g_el)
+
+      ! The frequency of each coordinate, from its diagonal force constant
+      wbar.create(n_v)
+      wbar = ZERO
+      do m = 1,n_sig
+         if (pr(1,m)/=pr(2,m)) cycle
+         if (h_in(m)>ZERO AND g_in(m)>ZERO) wbar(pr(1,m)) = sqrt(h_in(m)/g_in(m))*WAVENUMBER_PER_HARTREE
+      end
+
+      g_in.destroy; h_in.destroy
+      g_el.destroy; h_el.destroy; s_el.destroy
+      pr.destroy; Ti.destroy; Tm.destroy
+      Gm.destroy; Hv.destroy; S0.destroy
+
+   end
+
+   make_TLS_trust_order(el,wbar,order) :: leaky
+   ! Make "order", the independent elements "el" of Sigma from the one
+   ! whose calculated value is trusted least to the one trusted most:
+   ! order(1) is the position in "el" of the least trusted. The elements
+   ! of the rigid body (T, L, S) are trusted least, then those that couple
+   ! a soft mode with the rigid body, then those of the soft modes. Within
+   ! each of these, element pq is trusted more the higher sqrt(w_p w_q),
+   ! "wbar" being the frequency of each coordinate.
+      self :: IN
+      el :: VEC{INT}, IN
+      wbar :: VEC{REAL}, IN
+      order :: VEC{INT}@, OUT
+
+      key :: VEC{REAL}@
+      pr :: MAT{INT}@
+      big :: REAL
+      k,i,j,p,q,seg,tmp :: INT
+
+      k = el.dim
+      .TLS_sigma_pairs(pr)
+
+      ! A key that rises with trust: the segment, then the frequency
+      big = TEN*max(maxval(wbar),ONE)
+      key.create(k)
+      do i = 1,k
+         p = pr(1,el(i))
+         q = pr(2,el(i))
+         seg = 3
+         if (p<=6) seg = 2
+         if (q<=6) seg = 1
+         key(i) = seg*big + sqrt(wbar(p)*wbar(q))
+      end
+
+      ! Sort by it
+      order.create(k)
+      do i = 1,k
+         order(i) = i
+      end
+      do i = 2,k
+         tmp = order(i)
+         j = i - 1
+         do
+            if (j<1) exit
+            if (key(order(j))<=key(tmp)) exit
+            order(j+1) = order(j)
+            j = j - 1
+         end
+         order(j+1) = tmp
+      end
+
+      key.destroy
+      pr.destroy
+
+   end
+
+   make_TLS_calculated_null_part(Zs,Qs,cn,sfix) :: leaky
+   ! Make "sfix", the part of the calculated covariance Sigma^0
+   ! (make_TLS_calculated_sigma, from .fragment_force_constants) that no
+   ! ADP sees, in the order of TLS_sigma_pairs. With it kept fixed and
+   ! Sigma = Q p + sfix, the refined Sigma is the one closest to Sigma^0
+   ! among all that give the same ADPs. Closeness is measured with each
+   ! element multiplied by "cn", the length of its column of d U / d sigma
+   ! over the TLS body. In those scaled elements the columns of "Zs" are an
+   ! orthonormal basis of the Sigma the crystal symmetry allows, and those
+   ! of "Qs" of the part of it that the ADPs determine.
+      self :: IN
+      Zs,Qs :: MAT{REAL}, IN
+      cn :: VEC{REAL}, IN
+      sfix :: VEC{REAL}@, OUT
+   DIE_IF(.fragment_force_constants.deallocated,"tls_null_space= calculated needs force_constants= for the molecule in its surroundings")
+
+      S0,Hv,Gm :: MAT{REAL}@
+      freq,sc :: VEC{REAL}@
+      pr :: MAT{INT}@
+      n_sig,n_bad,m :: INT
+
+      n_sig = .n_TLS_sigma
+
+      ! The calculated Sigma as scaled elements
+      .make_TLS_calculated_sigma(S0,Hv,Gm,freq,n_bad)
+      DIE_IF(n_bad>0,"tls_null_space= calculated: the force constants do not hold the molecule in place")
+      .TLS_sigma_pairs(pr)
+      sc.create(n_sig)
+      do m = 1,n_sig
+         sc(m) = S0(pr(1,m),pr(2,m))*cn(m)
+      end
+
+      ! Its symmetry-allowed part, less the part the ADPs determine
+      sfix.create(n_sig)
+      sfix = matmul(Zs,matmul(transpose(Zs),sc)) - matmul(Qs,matmul(transpose(Qs),sc))
+      sfix = sfix/cn
+
+      sc.destroy; pr.destroy
+      freq.destroy; Gm.destroy; Hv.destroy; S0.destroy
+
+   end
+
+   make_TLS_fixed_element_basis(Qb,sfix) :: leaky
+   ! For a refinement in which the elements of Sigma that the ADPs do not
+   ! determine are fixed at calculated values, make "Qb", whose columns
+   ! are Sigma, in the order of TLS_sigma_pairs, per unit of each refined
+   ! element; and "sfix", the Sigma of the fixed elements at their
+   ! calculated values, so that Sigma = Qb p + sfix. The independent
+   ! elements are those of make_TLS_determinable, in the principal axes of
+   ! inertia. They are divided by make_TLS_null_basis, taken from the
+   ! least trusted (make_TLS_trust_order), so that the most trusted are
+   ! the fixed ones. The calculated values are from
+   ! .fragment_force_constants. See docs/TASK_ON_MODE_FITTING.md section 12.
+      self :: IN
+      Qb :: MAT{REAL}@, OUT
+      sfix :: VEC{REAL}@, OUT
+   DIE_IF(.fragment_force_constants.deallocated,"tls_null_space= fixed_elements needs force_constants= for the molecule in its surroundings")
+
+      Pm,Jm,Ns,Gf,Tm,Ti,Bm :: MAT{REAL}@
+      cj,s_in,wbar,freq :: VEC{REAL}@
+      el,order,ref,fix :: VEC{INT}@
+      n_sig,n_r,n_bad,i :: INT
+
+      n_sig = .n_TLS_sigma
+
+      ! The independent elements, and their calculated values
+      .make_TLS_determinable(el,Pm,Jm,cj,Ns,n_r)
+      .make_TLS_calculated_elements(s_in,wbar,freq,n_bad)
+      DIE_IF(n_bad>0,"tls_null_space= fixed_elements: the force constants do not hold the molecule in place")
+
+      ! Which are refined and which fixed
+      .make_TLS_trust_order(el,wbar,order)
+      .make_TLS_null_basis(Jm,cj,order,n_r,ref,fix,Gf)
+
+      ! Sigma per unit of each independent element
+      .make_TLS_sigma_rotation(Tm,Ti)
+      Bm.create(n_sig,el.dim)
+      Bm.to_product_of(Ti,Pm)
+
+      Qb.create(n_sig,ref.dim)
+      do i = 1,ref.dim
+         Qb(:,i) = Bm(:,ref(i))
+      end
+      sfix.create(n_sig)
+      sfix = ZERO
+      do i = 1,fix.dim
+         sfix = sfix + Bm(:,fix(i))*s_in(el(fix(i)))
+      end
+
+      Bm.destroy; Ti.destroy; Tm.destroy
+      Gf.destroy; fix.destroy; ref.destroy; order.destroy
+      freq.destroy; wbar.destroy; s_in.destroy
+      Ns.destroy; cj.destroy; Jm.destroy; Pm.destroy; el.destroy
+
+   end
+
+   make_TLS_mass_roots(Gm,Gh,Gi) :: leaky
+   ! Make "Gm", the mass matrix of the coordinates v = (t, lambda, Q_1 ...
+   ! Q_K) of the TLS body, F^T M F with F the displacement of every atom
+   ! per unit coordinate and M the masses in electron masses; and its
+   ! square root "Gh" and inverse square root "Gi".
+      self :: IN
+      Gm,Gh,Gi :: MAT{REAL}@, OUT
+
+      MF,gvec :: MAT{REAL}@
+      geval :: VEC{REAL}@
+      sm :: REAL
+      n,n_v,g,i,j,a :: INT
+
+      n = .n_TLS_atoms
+      n_v = 6 + .n_soft_modes
+
+      ! sqrt(mass) times the displacement of every atom per unit coordinate
+      MF.create(3*n,n_v)
+      do g = 1,n
+         sm = sqrt(.fragment_atom(g).mass*MASS_OF_ELECTRON_PER_AMU)
+         MF(3*g-2:3*g,:) = .TLS_displacement_mx(g)
+         MF(3*g-2:3*g,:) = sm*MF(3*g-2:3*g,:)
+      end
+
+      ! The mass matrix and its roots
+      Gm.create(n_v,n_v)
+      Gm.to_product_of(MF,MF,transpose_a=TRUE)
+      gvec.create(n_v,n_v)
+      geval.create(n_v)
+      gvec = Gm
+      Gh.create(n_v,n_v)
+      Gi.create(n_v,n_v)
+      Gh = gvec
+      Gh.solve_symmetric_eigenproblem(geval,gvec)
+      Gh = ZERO
+      Gi = ZERO
+      do a = 1,n_v
+         do i = 1,n_v
+         do j = 1,n_v
+            Gh(i,j) = Gh(i,j) + gvec(i,a)*sqrt(geval(a))*gvec(j,a)
+            Gi(i,j) = Gi(i,j) + gvec(i,a)*gvec(j,a)/sqrt(geval(a))
+         end
+         end
+      end
+
+      geval.destroy; gvec.destroy; MF.destroy
+
+   end
+
+   amplitude_force_constant(a,kT,x,slope) :: selfless, PURE
+   ! For a harmonic oscillator of unit mass at temperature "kT" (hartree)
+   ! with mean-square amplitude "a", return its force constant "x", the
+   ! square of its frequency, and "slope", d x / d a, in atomic units. An
+   ! amplitude below that of a 4000 cm^-1 oscillator, where there may be no
+   ! oscillator, is given the straight line that has the value and the
+   ! slope at that amplitude.
+      a,kT :: REAL, IN
+      x,slope :: REAL, OUT
+
+      w_max,a_min,aa,w,u,dadw :: REAL
+
+      w_max = 4000.0d0/WAVENUMBER_PER_HARTREE
+      a_min = HALF/w_max
+      if (kT>ZERO) a_min = a_min/tanh(HALF*w_max/kT)
+      aa = max(a,a_min)
+
+      w = ::frequency_for_amplitude(aa,kT)
+      dadw = -HALF/(w*w)
+      if (kT>ZERO) then
+         u = HALF*w/kT
+         dadw = dadw/tanh(u)
+         if (u<300.0d0) dadw = dadw - ONE/(TWO*TWO*kT*w*sinh(u)**2)
+      end
+      slope = TWO*w/dadw
+      x = w*w + slope*(a-aa)
+
+   end
+
+   make_TLS_force_constants(Smat,Gh,kT,Yv,av,xv,Kk) :: leaky
+   ! For the covariance "Smat" of the coordinates v of the TLS body at
+   ! temperature "kT" (hartree), make the effective force constants that
+   ! give it, as their normal modes. With G the mass matrix and "Gh" its
+   ! square root, Gh Smat Gh = Yv av Yv^T; mode j has mean-square amplitude
+   ! av(j) and force constant xv(j), the square of its frequency
+   ! (amplitude_force_constant); the force constants are Gh Yv xv Yv^T Gh.
+   ! "Kk" is what the derivative needs: a change dA of Gh Smat Gh changes
+   ! Yv xv Yv^T by Yv [ (Yv^T dA Yv) Kk ] Yv^T, the product with Kk being
+   ! element by element.
+      self :: IN
+      Smat,Gh :: MAT{REAL}, IN
+      kT :: REAL, IN
+      Yv,Kk :: MAT{REAL}@, OUT
+      av,xv :: VEC{REAL}@, OUT
+
+      At :: MAT{REAL}@
+      sl :: VEC{REAL}@
+      big :: REAL
+      n,i,j :: INT
+
+      n = Smat.dim1
+
+      ! The modes of the mass-weighted covariance
+      At.create(n,n)
+      At = matmul(Gh,matmul(Smat,Gh))
+      av.create(n)
+      Yv.create(n,n)
+      At.solve_symmetric_eigenproblem(av,Yv)
+
+      ! The force constant of each, and the kernel of the derivative
+      xv.create(n)
+      sl.create(n)
+      do i = 1,n
+         ::amplitude_force_constant(av(i),kT,xv(i),sl(i))
+      end
+      Kk.create(n,n)
+      do i = 1,n
+      do j = 1,n
+         big = max(abs(av(i)),abs(av(j)),TOL(12))
+         if (abs(av(i)-av(j))>TOL(7)*big) then
+            Kk(i,j) = (xv(i)-xv(j))/(av(i)-av(j))
+         else
+            Kk(i,j) = HALF*(sl(i)+sl(j))
+         end
+      end
+      end
+
+      sl.destroy; At.destroy
+
+   end
+
+   make_TLS_force_deviation(sv,ev,De) :: leaky
+   ! Make "ev", how far the effective force constants F of the covariance
+   ! "sv" (elements in the order of TLS_sigma_pairs) are from those, F0, of
+   ! the calculated covariance (make_TLS_calculated_sigma); and "De", the
+   ! derivative of "ev" by each element of "sv". With L0 the normal modes
+   ! of F0 and w0 their frequencies, the deviation is the matrix E = (L0^T
+   ! F L0)_jk/(w0_j w0_k) - delta_jk, which has no units: a diagonal
+   ! element is the relative change of a squared frequency. "ev" holds its
+   ! elements j <= k, those off the diagonal times sqrt(2), so that the sum
+   ! of the squares of "ev" is tr(E^2). F0 is for
+   ! .fragment_force_temperature and F for .soft_mode_temperature. See
+   ! docs/TASK_ON_MODE_FITTING.md section 13.
+      self :: IN
+      sv :: VEC{REAL}, IN
+      ev :: VEC{REAL}@, OUT
+      De :: MAT{REAL}@, OUT
+   DIE_IF(.fragment_force_constants.deallocated,"no force constants for the molecule in its surroundings")
+
+      Sc,Hv,Gc,Gm,Gh,Gi,Smat,Y0,K0,Yv,Kk,GY,Tt,Pm,Em :: MAT{REAL}@
+      freq,a0,x0,av,xv :: VEC{REAL}@
+      pr :: MAT{INT}@
+      kT,kT0,fac :: REAL
+      n_v,n_sig,n_e,n_bad,i,j,k,p,q,a,b,row :: INT
+
+      n_v = 6 + .n_soft_modes
+      n_sig = .n_TLS_sigma
+      n_e = n_v*(n_v+1)/2
+      kT0 = .fragment_force_temperature/KELVIN_PER_HARTREE
+      kT = .soft_mode_temperature/KELVIN_PER_HARTREE
+      if (kT<=ZERO) kT = kT0
+      .TLS_sigma_pairs(pr)
+      .make_TLS_mass_roots(Gm,Gh,Gi)
+
+      ! The calculated force constants, as modes
+      .make_TLS_calculated_sigma(Sc,Hv,Gc,freq,n_bad)
+      DIE_IF(n_bad>0,"the force constants do not hold the molecule in place")
+      .make_TLS_force_constants(Sc,Gh,kT0,Y0,a0,x0,K0)
+
+      ! Those of the covariance given
+      Smat.create(n_v,n_v)
+      Smat = ZERO
+      do i = 1,n_sig
+         Smat(pr(1,i),pr(2,i)) = sv(i)
+         Smat(pr(2,i),pr(1,i)) = sv(i)
+      end
+      .make_TLS_force_constants(Smat,Gh,kT,Yv,av,xv,Kk)
+
+      ! The deviation E = Tt^T xv Tt - 1, Tt = Yv^T Y0 / w0
+      Tt.create(n_v,n_v)
+      Tt.to_product_of(Yv,Y0,transpose_a=TRUE)
+      do j = 1,n_v
+         Tt(:,j) = Tt(:,j)/sqrt(x0(j))
+      end
+      Em.create(n_v,n_v)
+      ev.create(n_e)
+      row = 0
+      do j = 1,n_v
+      do k = j,n_v
+         row = row + 1
+         fac = sqrt(TWO)
+         if (k==j) fac = ONE
+         ev(row) = fac*sum(Tt(:,j)*xv*Tt(:,k))
+         if (k==j) ev(row) = ev(row) - ONE
+      end
+      end
+
+      ! Its derivative by each element of the covariance
+      GY.create(n_v,n_v)
+      GY.to_product_of(Gh,Yv)
+      Pm.create(n_v,n_v)
+      De.create(n_e,n_sig)
+      do i = 1,n_sig
+         p = pr(1,i)
+         q = pr(2,i)
+         do a = 1,n_v
+         do b = 1,n_v
+            Pm(a,b) = GY(p,a)*GY(q,b)
+            if (p/=q) Pm(a,b) = Pm(a,b) + GY(q,a)*GY(p,b)
+            Pm(a,b) = Pm(a,b)*Kk(a,b)
+         end
+         end
+         Em = matmul(transpose(Tt),matmul(Pm,Tt))
+         row = 0
+         do j = 1,n_v
+         do k = j,n_v
+            row = row + 1
+            fac = sqrt(TWO)
+            if (k==j) fac = ONE
+            De(row,i) = fac*Em(j,k)
+         end
+         end
+      end
+
+      Pm.destroy; GY.destroy; Em.destroy; Tt.destroy
+      Kk.destroy; xv.destroy; av.destroy; Yv.destroy; Smat.destroy
+      K0.destroy; x0.destroy; a0.destroy; Y0.destroy
+      freq.destroy; Gc.destroy; Hv.destroy; Sc.destroy
+      Gi.destroy; Gh.destroy; Gm.destroy; pr.destroy
+
+   end
+
+   make_TLS_force_sigmas(sg,wx) :: leaky
+   ! Make "sg", the relative sigma that the restraint of tls_null_space=
+   ! force_constants allows each element of the deviation "ev" of
+   ! make_TLS_force_deviation, in the same order; and "wx", the fraction
+   ! of each normal mode of the calculated force constants that is
+   ! external (rigid-body) motion: the sum of the squares of its first six
+   ! components, in mass-weighted coordinates. Mode j has the sigma
+   ! s_ext^wx(j) s_int^(1-wx(j)), s_ext = force_constant_restraint and
+   ! s_int = force_constant_sigma_int, and the element between modes j and
+   ! k has the geometric mean of theirs.
+      self :: IN
+      sg,wx :: VEC{REAL}@, OUT
+
+      Sc,Hv,Gc,Gm,Gh,Gi,Y0,K0 :: MAT{REAL}@
+      freq,a0,x0,sm :: VEC{REAL}@
+      kT0,ls_e,ls_i :: REAL
+      n_v,n_bad,j,k,row :: INT
+
+      n_v = 6 + .n_soft_modes
+      kT0 = .fragment_force_temperature/KELVIN_PER_HARTREE
+      ls_e = log(.xray_data.force_constant_restraint)
+      ls_i = log(.xray_data.force_constant_sigma_int)
+
+      ! The calculated force constants, as modes
+      .make_TLS_mass_roots(Gm,Gh,Gi)
+      .make_TLS_calculated_sigma(Sc,Hv,Gc,freq,n_bad)
+      DIE_IF(n_bad>0,"the force constants do not hold the molecule in place")
+      .make_TLS_force_constants(Sc,Gh,kT0,Y0,a0,x0,K0)
+
+      ! How much of each is external, and its sigma
+      wx.create(n_v)
+      sm.create(n_v)
+      do j = 1,n_v
+         wx(j) = sum(Y0(1:6,j)*Y0(1:6,j))/sum(Y0(:,j)*Y0(:,j))
+         sm(j) = exp(wx(j)*ls_e + (ONE-wx(j))*ls_i)
+      end
+
+      ! The sigma of each element
+      sg.create(n_v*(n_v+1)/2)
+      row = 0
+      do j = 1,n_v
+      do k = j,n_v
+         row = row + 1
+         sg(row) = sqrt(sm(j)*sm(k))
+      end
+      end
+
+      sm.destroy
+      K0.destroy; x0.destroy; a0.destroy; Y0.destroy
+      freq.destroy; Gc.destroy; Hv.destroy; Sc.destroy
+      Gi.destroy; Gh.destroy; Gm.destroy
+
+   end
+
+   make_TLS_force_misfit(sv,ev,De) :: leaky
+   ! As make_TLS_force_deviation, with each element of "ev" and each row
+   ! of "De" divided by the sigma that the restraint allows that element
+   ! (make_TLS_force_sigmas): the sum of the squares of "ev" is what the
+   ! restraint adds to chi^2.
+      self :: IN
+      sv :: VEC{REAL}, IN
+      ev :: VEC{REAL}@, OUT
+      De :: MAT{REAL}@, OUT
+
+      sg,wx :: VEC{REAL}@
+      row :: INT
+
+      .make_TLS_force_deviation(sv,ev,De)
+      .make_TLS_force_sigmas(sg,wx)
+      do row = 1,ev.dim
+         ev(row) = ev(row)/sg(row)
+         De(row,:) = De(row,:)/sg(row)
+      end
+      wx.destroy; sg.destroy
+
+   end
+
+   TLS_force_derivative_error(sv) result (res) :: leaky
+   ! A check of make_TLS_force_deviation at the covariance "sv": the
+   ! largest difference between its derivative and one made by central
+   ! differences, as a fraction of the largest element of the derivative
+   ! for the same element of "sv".
+      self :: IN
+      sv :: VEC{REAL}, IN
+      res :: REAL
+
+      ev,e1,e2,sp,dg :: VEC{REAL}@
+      De,D1 :: MAT{REAL}@
+      pr :: MAT{INT}@
+      h,big :: REAL
+      i,p,q :: INT
+
+      .TLS_sigma_pairs(pr)
+      .make_TLS_force_deviation(sv,ev,De)
+      sp.create(sv.dim)
+      dg.create(6+.n_soft_modes)
+      do i = 1,sv.dim
+         if (pr(1,i)==pr(2,i)) dg(pr(1,i)) = sv(i)
+      end
+      res = ZERO
+      do i = 1,sv.dim
+         p = pr(1,i)
+         q = pr(2,i)
+         h = TOL(5)*sqrt(abs(dg(p)*dg(q)))
+         if (h<=ZERO) cycle
+         sp = sv
+         sp(i) = sv(i) + h
+         .make_TLS_force_deviation(sp,e1,D1)
+         D1.destroy
+         sp(i) = sv(i) - h
+         .make_TLS_force_deviation(sp,e2,D1)
+         D1.destroy
+         big = max(maxval(abs(De(:,i))),TOL(30))
+         res = max(res,maxval(abs((e1-e2)/(TWO*h)-De(:,i)))/big)
+         e2.destroy; e1.destroy
+      end
+
+      dg.destroy; sp.destroy; De.destroy; ev.destroy; pr.destroy
+
+   end
+
+   make_pseudo_inverse_of_AtA(Am,Mi) :: selfless, leaky
+   ! Make "Mi", the pseudo-inverse of Am^T Am. The columns of "Am" are
+   ! first scaled to length one, so that columns in different units are
+   ! treated alike; directions in which the scaled matrix is below 10^-10
+   ! of its largest eigenvalue are left out.
+      Am :: MAT{REAL}, IN
+      Mi :: MAT{REAL}@, OUT
+
+      As,AtA,evec :: MAT{REAL}@
+      eval,len :: VEC{REAL}@
+      big :: REAL
+      n,i,j,k :: INT
+
+      n = Am.dim2
+      Mi.create(n,n)
+      Mi = ZERO
+      if (n==0) return
+
+      ! Columns of length one
+      As.create(Am.dim1,n)
+      len.create(n)
+      do j = 1,n
+         len(j) = norm2(Am(:,j))
+         if (len(j)<=ZERO) len(j) = ONE
+         As(:,j) = Am(:,j)/len(j)
+      end
+
+      AtA.create(n,n)
+      AtA.to_product_of(As,As,transpose_a=TRUE)
+      eval.create(n)
+      evec.create(n,n)
+      AtA.solve_symmetric_eigenproblem(eval,evec)
+      big = max(maxval(abs(eval)),TOL(30))
+      do k = 1,n
+         if (eval(k)<=TOL(10)*big) cycle
+         do i = 1,n
+         do j = 1,n
+            Mi(i,j) = Mi(i,j) + evec(i,k)*evec(j,k)/(eval(k)*len(i)*len(j))
+         end
+         end
+      end
+
+      evec.destroy; eval.destroy; AtA.destroy
+      len.destroy; As.destroy
+
+   end
+
+   make_TLS_force_restraint(pt,RQ,t) :: leaky
+   ! For tls_null_space= force_constants: restrain the effective force
+   ! constants of the TLS model toward the calculated ones. The function
+   ! added to chi^2 is the sum of the squares of the elements of the
+   ! deviation E, each over its sigma (make_TLS_force_misfit). "pt" are
+   ! the current TLS parameters, Sigma = Q pt + .TLS_sigma_fixed with Q =
+   ! .TLS_basis. First the part of Sigma that no ADP sees, a combination
+   ! of the columns of .TLS_null_basis, is given the value that makes
+   ! that function least, and is kept in .TLS_sigma_fixed. Then "RQ" and
+   ! "t" are made: the rows of the restraint on the parameters and their
+   ! targets less their current values, so that the restraint
+   ! is |RQ dp - t|^2 to first order. The rows allow for the change of the
+   ! unseen part with the parameters, which is kept in .TLS_null_response.
+   ! The variance that the restraint leaves the unseen part, the parameters
+   ! being given, is kept in .TLS_null_covariance.
+      self :: INOUT
+      pt :: VEC{REAL}, IN
+      RQ :: MAT{REAL}@, OUT
+      t :: VEC{REAL}@, OUT
+   ENSURE(.TLS_null_basis.allocated,"no basis for the part of Sigma that no ADP sees")
+
+      Sc,Hv,Gc,De,D2,Rc,Rp,Mi,Wm :: MAT{REAL}@
+      freq,s0,qp,sfix,sv,ev,e2,dc,step,trial :: VEC{REAL}@
+      pr :: MAT{INT}@
+      fac,eold,enew :: REAL
+      n_sig,k,d,n_bad,i,it,ls :: INT
+      accepted :: BIN
+
+      n_sig = .n_TLS_sigma
+      k = .TLS_basis.dim2
+      d = .TLS_null_basis.dim2
+      qp.create(n_sig)
+      qp.to_product_of(.TLS_basis,pt)
+      sv.create(n_sig)
+      sfix.create(n_sig)
+      sfix = ZERO
+
+      ! The unseen part: start from the last one, or from the calculated Sigma
+      if (d>0) then
+         if (.TLS_sigma_fixed.allocated) then
+            sfix = .TLS_sigma_fixed
+         else
+            .make_TLS_calculated_sigma(Sc,Hv,Gc,freq,n_bad)
+            DIE_IF(n_bad>0,"tls_null_space= force_constants: the force constants do not hold the molecule in place")
+            .TLS_sigma_pairs(pr)
+            s0.create(n_sig)
+            do i = 1,n_sig
+               s0(i) = Sc(pr(1,i),pr(2,i))
+            end
+            ::make_pseudo_inverse_of_AtA(.TLS_null_basis,Mi)
+            sfix = matmul(.TLS_null_basis,matmul(Mi,matmul(transpose(.TLS_null_basis),s0)))
+            Mi.destroy; s0.destroy; pr.destroy
+            freq.destroy; Gc.destroy; Hv.destroy; Sc.destroy
+         end
+      end
+
+      ! Make the restraint function least over the unseen part
+      if (d>0) then
+         step.create(n_sig)
+         trial.create(n_sig)
+         dc.create(d)
+         do it = 1,50
+            sv = qp + sfix
+            .make_TLS_force_misfit(sv,ev,De)
+            eold = norm2(ev)
+            Rc.create(ev.dim,d)
+            Rc.to_product_of(De,.TLS_null_basis)
+            ::make_pseudo_inverse_of_AtA(Rc,Mi)
+            dc = -matmul(Mi,matmul(transpose(Rc),ev))
+            step = matmul(.TLS_null_basis,dc)
+            Mi.destroy; Rc.destroy; De.destroy; ev.destroy
+            accepted = FALSE
+            fac = ONE
+            do ls = 1,20
+               trial = sfix + fac*step
+               sv = qp + trial
+               .make_TLS_force_misfit(sv,e2,D2)
+               enew = norm2(e2)
+               D2.destroy; e2.destroy
+               if (enew<=eold) then
+                  accepted = TRUE
+                  exit
+               end
+               fac = HALF*fac
+            end
+            if (NOT accepted) exit
+            sfix = trial
+            if (eold-enew<=TOL(12)*max(eold,TOL(12))) exit
+         end
+         dc.destroy; trial.destroy; step.destroy
+      end
+
+      ! The rows of the restraint on the parameters
+      sv = qp + sfix
+      .make_TLS_force_misfit(sv,ev,De)
+      Rp.create(ev.dim,k)
+      Rp.to_product_of(De,.TLS_basis)
+      .TLS_null_response.destroy
+      .TLS_null_covariance.destroy
+      if (d>0) then
+         Rc.create(ev.dim,d)
+         Rc.to_product_of(De,.TLS_null_basis)
+         ::make_pseudo_inverse_of_AtA(Rc,Mi)
+         Wm.create(d,k)
+         Wm = -matmul(Mi,matmul(transpose(Rc),Rp))
+         Rp = Rp + matmul(Rc,Wm)
+         .TLS_null_response = matmul(.TLS_null_basis,Wm)
+         .TLS_null_covariance = matmul(.TLS_null_basis,matmul(Mi,transpose(.TLS_null_basis)))
+         Wm.destroy; Mi.destroy; Rc.destroy
+      end
+      RQ.create(ev.dim,k)
+      RQ = Rp
+      t.create(ev.dim)
+      t = -ev
+
+      .TLS_sigma_fixed.destroy
+      if (d>0) .TLS_sigma_fixed = sfix
+
+      Rp.destroy; De.destroy; ev.destroy
+      sfix.destroy; sv.destroy; qp.destroy
+
+   end
+
+   make_TLS_force_prior(sv,Vp) :: leaky
+   ! Make "Vp", the covariance that the restraint of tls_null_space=
+   ! force_constants alone would leave the elements of Sigma (order of
+   ! TLS_sigma_pairs) about "sv": (De^T De)^-1 within the Sigma that the
+   ! site symmetry allows, De being the derivative of the deviation over
+   ! its sigmas (make_TLS_force_misfit). It is not scaled by GoF^2.
+      self :: IN
+      sv :: VEC{REAL}, IN
+      Vp :: MAT{REAL}@, OUT
+   ENSURE(.TLS_basis.allocated,"no TLS model")
+   ENSURE(.TLS_null_basis.allocated,"no basis for the part of Sigma that no ADP sees")
+
+      Zm,DZ,Mi,De :: MAT{REAL}@
+      ev :: VEC{REAL}@
+      len :: REAL
+      n_sig,k,d,j :: INT
+
+      n_sig = .n_TLS_sigma
+      k = .TLS_basis.dim2
+      d = .TLS_null_basis.dim2
+
+      ! A basis of the allowed Sigma: what the ADPs see, then what they do not
+      Zm.create(n_sig,k+d)
+      Zm(:,1:k) = .TLS_basis
+      if (d>0) Zm(:,k+1:k+d) = .TLS_null_basis
+
+      ! The deviation per unit of each basis vector, each scaled to length one
+      .make_TLS_force_misfit(sv,ev,De)
+      DZ.create(ev.dim,k+d)
+      DZ.to_product_of(De,Zm)
+      do j = 1,k+d
+         len = norm2(DZ(:,j))
+         if (len<=ZERO) cycle
+         DZ(:,j) = DZ(:,j)/len
+         Zm(:,j) = Zm(:,j)/len
+      end
+
+      ! The covariance
+      ::make_pseudo_inverse_of_AtA(DZ,Mi)
+      Vp.create(n_sig,n_sig)
+      Vp = matmul(Zm,matmul(Mi,transpose(Zm)))
+
+      Mi.destroy; DZ.destroy; De.destroy; ev.destroy; Zm.destroy
+
+   end
+
+   TLS_data_share(rv,Csig,Vp) result (res)
+   ! Return the fraction that the data, as against the restraint on the
+   ! force constants, determine of a quantity whose derivative by the
+   ! elements of Sigma is "rv": one less its variance over the variance
+   ! the restraint alone would leave it. "Csig" is the covariance of Sigma
+   ! scaled by GoF^2, and "Vp" that from the restraint alone
+   ! (make_TLS_force_prior). It is -1 if the restraint leaves the quantity
+   ! no variance.
+      self :: IN
+      rv :: VEC{REAL}, IN
+      Csig,Vp :: MAT{REAL}, IN
+      res :: REAL
+
+      top,bot :: REAL
+
+      res = -ONE
+      bot = dot_product(rv,matmul(Vp,rv))
+      if (bot<=ZERO) return
+      if (.xray_data.GoF2<=ZERO) return
+      top = dot_product(rv,matmul(Csig,rv))/.xray_data.GoF2
+      res = ONE - top/bot
+
+   end
+
+   TLS_data_fraction(rv,Csig,Dw) result (res)
+   ! Return the fraction of the variance of a quantity that comes from the
+   ! errors of the data, the rest coming from the sigmas of the restraint
+   ! on the force constants. "rv" is the derivative of the quantity by the
+   ! elements of Sigma, "Csig" the covariance of Sigma scaled by GoF^2,
+   ! and "Dw" the derivative of the deviation over its sigmas
+   ! (make_TLS_force_misfit). With C the covariance and R = Dw^T Dw, the
+   ! part from the restraint is rv^T C R C rv, which is also half the
+   ! derivative of the variance by the logarithm of a common factor of the
+   ! sigmas. It is -1 if the quantity has no variance.
+      self :: IN
+      rv :: VEC{REAL}, IN
+      Csig,Dw :: MAT{REAL}, IN
+      res :: REAL
+
+      cr,dc :: VEC{REAL}@
+      bot :: REAL
+
+      res = -ONE
+      if (.xray_data.GoF2<=ZERO) return
+      cr.create(rv.dim)
+      cr = matmul(Csig,rv)
+      bot = dot_product(rv,cr)
+      if (bot>ZERO) then
+         dc.create(Dw.dim1)
+         dc = matmul(Dw,cr)
+         res = ONE - dot_product(dc,dc)/(.xray_data.GoF2*bot)
+         dc.destroy
+      end
+      cr.destroy
+
+   end
+
+   put_TLS_force_constants(el,lab,sv,Csig)
+   ! Put the effective force constants F of the TLS body that the refined
+   ! covariance "sv" implies (make_TLS_force_constants), beside those, F0,
+   ! of the calculated covariance: the independent elements "el", with the
+   ! names "lab" of the elements of Sigma they go with, in the principal
+   ! axes of inertia and in atomic units, with esds from "Csig", the
+   ! covariance of "sv". For a diagonal element the frequency sqrt(F_pp /
+   ! G_pp) is given, G being the mass matrix of the coordinates. Then the
+   ! frequencies of the normal modes of F0 and of F, and tr(E^2), the
+   ! measure of how far F is from F0 (make_TLS_force_deviation). For
+   ! tls_null_space= force_constants the fraction of the variance of each
+   ! quantity that comes from the data's errors, as against the sigmas of
+   ! the restraint, is given (TLS_data_fraction); then the frequency of
+   ! each calculated mode in the refined force constants; and for the
+   ! external, the internal and the mixed elements of the deviation, the
+   ! sigma that the size of the deviation itself implies.
+      self :: IN
+      el :: VEC{INT}, IN
+      lab :: VEC{STR}, IN
+      sv :: VEC{REAL}, IN
+      Csig :: MAT{REAL}, IN
+   ENSURE(.fragment_force_constants.allocated,"no force constants")
+
+      Sc,Hv,Gc,Gm,Gh,Gi,Smat,Y0,K0,Yv,Kk,GY,G0,Pm,Dm,DFs,Tm,Ti,TD,De,Vprior,Dw :: MAT{REAL}@
+      freq,a0,x0,av,xv,f_el,c_el,g_el,f_in,c_in,g_in,e_in,ev,rj,w_esd,w_shr,ew,sg_e,wx :: VEC{REAL}@
+      g_e2,g_gm,g_ms :: VEC{REAL}(3)
+      g_n :: VEC{INT}(3)
+      pr :: MAT{INT}@
+      sp,sp0,spv :: VEC{STR}@
+      total :: STR
+      kT,kT0,val,tr_s,tr_p,e_k,e_sd :: REAL
+      n_v,n_sig,n_bad,i,j,m,p,q,a,b,row,first,k_p,k,grp :: INT
+      shares :: BIN
+
+      n_v = 6 + .n_soft_modes
+      n_sig = .n_TLS_sigma
+      kT0 = .fragment_force_temperature/KELVIN_PER_HARTREE
+      kT = .soft_mode_temperature/KELVIN_PER_HARTREE
+      if (kT<=ZERO) kT = kT0
+      .TLS_sigma_pairs(pr)
+      .make_TLS_mass_roots(Gm,Gh,Gi)
+
+      ! The calculated force constants and the refined ones, as modes
+      .make_TLS_calculated_sigma(Sc,Hv,Gc,freq,n_bad)
+      if (n_bad>0) then
+         freq.destroy; Gc.destroy; Hv.destroy; Sc.destroy
+         Gi.destroy; Gh.destroy; Gm.destroy; pr.destroy
+         return
+      end
+      .make_TLS_force_constants(Sc,Gh,kT0,Y0,a0,x0,K0)
+      Smat.create(n_v,n_v)
+      Smat = ZERO
+      do i = 1,n_sig
+         Smat(pr(1,i),pr(2,i)) = sv(i)
+         Smat(pr(2,i),pr(1,i)) = sv(i)
+      end
+      .make_TLS_force_constants(Smat,Gh,kT,Yv,av,xv,Kk)
+
+      ! Their elements, and the masses
+      GY.create(n_v,n_v)
+      GY.to_product_of(Gh,Yv)
+      G0.create(n_v,n_v)
+      G0.to_product_of(Gh,Y0)
+      f_el.create(n_sig); c_el.create(n_sig); g_el.create(n_sig)
+      do m = 1,n_sig
+         p = pr(1,m)
+         q = pr(2,m)
+         f_el(m) = sum(GY(p,:)*xv*GY(q,:))
+         c_el(m) = sum(G0(p,:)*x0*G0(q,:))
+         g_el(m) = Gm(p,q)
+      end
+
+      ! The derivative of the refined elements by those of the covariance
+      Pm.create(n_v,n_v)
+      Dm.create(n_v,n_v)
+      DFs.create(n_sig,n_sig)
+      do i = 1,n_sig
+         p = pr(1,i)
+         q = pr(2,i)
+         do a = 1,n_v
+         do b = 1,n_v
+            Pm(a,b) = GY(p,a)*GY(q,b)
+            if (p/=q) Pm(a,b) = Pm(a,b) + GY(q,a)*GY(p,b)
+            Pm(a,b) = Pm(a,b)*Kk(a,b)
+         end
+         end
+         Dm = matmul(GY,matmul(Pm,transpose(GY)))
+         do m = 1,n_sig
+            DFs(m,i) = Dm(pr(1,m),pr(2,m))
+         end
+      end
+
+      ! What the restraint alone would leave Sigma, to tell the data's share
+      shares = .xray_data.TLS_null_space=="force_constants" AND .TLS_null_basis.allocated
+      if (shares) then
+         .make_TLS_force_prior(sv,Vprior)
+         .make_TLS_force_misfit(sv,ew,Dw)
+         .make_TLS_force_sigmas(sg_e,wx)
+      end
+
+      ! The esd of the frequency of each refined mode: to first order the
+      ! squared frequency of mode j changes by Kk(j,j) (Yv^T dA Yv)_jj
+      rj.create(n_sig)
+      w_esd.create(n_v)
+      w_shr.create(n_v)
+      w_shr = -ONE
+      do j = 1,n_v
+         do i = 1,n_sig
+            p = pr(1,i)
+            q = pr(2,i)
+            rj(i) = Kk(j,j)*GY(p,j)*GY(q,j)
+            if (p/=q) rj(i) = TWO*rj(i)
+         end
+         w_esd(j) = ZERO
+         if (xv(j)>ZERO) w_esd(j) = HALF*sqrt(max(ZERO,dot_product(rj,matmul(Csig,rj)))/xv(j))
+         if (shares) w_shr(j) = .TLS_data_fraction(rj,Csig,Dw)
+      end
+      rj.destroy
+
+      ! Into the axes of inertia, with esds
+      .make_TLS_sigma_rotation(Tm,Ti)
+      f_in.create(n_sig); c_in.create(n_sig); g_in.create(n_sig)
+      f_in.to_product_of(Tm,f_el)
+      c_in.to_product_of(Tm,c_el)
+      g_in.to_product_of(Tm,g_el)
+      TD.create(n_sig,n_sig)
+      TD.to_product_of(Tm,DFs)
+      e_in.create(n_sig)
+      do m = 1,n_sig
+         e_in(m) = sqrt(max(ZERO,dot_product(TD(m,:),matmul(Csig,TD(m,:)))))
+      end
+
+      stdout.flush
+      stdout.text("Effective force constants of the TLS body.")
+      stdout.text(". They are the force constants, in the coordinates of the model, of")
+      stdout.text("  the harmonic oscillators that have the covariance Sigma at the")
+      stdout.text("  temperature of the refinement. Calculated: those of the calculated")
+      stdout.text("  Sigma. Refined: those of the refined Sigma.")
+      stdout.text(". Each element has the name of the element of Sigma it goes with, is")
+      stdout.text("  in the principal axes of inertia, and is in atomic units.")
+      stdout.text(". For a diagonal element the frequency sqrt(F_pp/G_pp) is given, G")
+      stdout.text("  being the mass matrix of the coordinates.")
+      stdout.text(". Species: the symmetry species of the two coordinates of the element,")
+      stdout.text("  and of each mode, in the point group of the site.")
+      stdout.text(". Data: the fraction of the variance of the quantity that comes from")
+      stdout.text("  the errors of the data, the rest coming from the sigmas allowed to")
+      stdout.text("  the calculated force constants. 1: the esd is set by the data and")
+      stdout.text("  does not change with the sigmas. 0: the esd is set by the sigmas")
+      stdout.text("  and is proportional to them.")
+      stdout.flush
+      .make_TLS_coordinate_species(sp,total)
+      .make_TLS_mode_species(Y0,a0,Gh,Gi,sp0)
+      .make_TLS_mode_species(Yv,av,Gh,Gi,spv)
+      stdout.dash(int_fields=1,real_fields=8)
+      stdout.put("#",int_width=TRUE)
+      stdout.put("Element")
+      stdout.put("Species")
+      stdout.put("Calculated")
+      stdout.put("Refined")
+      stdout.put("esd")
+      stdout.put("Data")
+      stdout.put("Calc/cm^-1")
+      stdout.put("Ref/cm^-1")
+      stdout.flush
+      stdout.dash(int_fields=1,real_fields=8)
+      do i = 1,el.dim
+         m = el(i)
+         stdout.put(i)
+         stdout.put(trim(lab(m)))
+         stdout.put(trim(sp(pr(1,m))))
+         val = c_in(m)
+         stdout.put(trim(adjustl(val.to_str("es14.5"))))
+         val = f_in(m)
+         stdout.put(trim(adjustl(val.to_str("es14.5"))))
+         val = e_in(m)
+         stdout.put(trim(adjustl(val.to_str("es14.2"))))
+         val = -ONE
+         if (shares) val = .TLS_data_fraction(TD(m,:),Csig,Dw)
+         if (val>=-HALF) then
+            stdout.put(trim(adjustl(val.to_str("f8.3"))))
+         else
+            stdout.put("--")
+         end
+         if (pr(1,m)==pr(2,m) AND g_in(m)>ZERO) then
+            val = ZERO
+            if (c_in(m)>ZERO) val = sqrt(c_in(m)/g_in(m))*WAVENUMBER_PER_HARTREE
+            stdout.put(trim(adjustl(val.to_str("f12.1"))))
+            val = ZERO
+            if (f_in(m)>ZERO) val = sqrt(f_in(m)/g_in(m))*WAVENUMBER_PER_HARTREE
+            stdout.put(trim(adjustl(val.to_str("f12.1"))))
+         else
+            stdout.put(" ")
+            stdout.put(" ")
+         end
+         stdout.flush
+      end
+      stdout.dash(int_fields=1,real_fields=8)
+      stdout.flush
+
+      ! The frequencies of the modes of each, lowest first
+      stdout.text("Frequencies of the normal modes of the calculated and of the refined")
+      stdout.text("effective force constants /cm^-1, lowest first. A frequency of 4000")
+      stdout.text("or more belongs to an amplitude too small, or negative, to have one.")
+      stdout.flush
+      stdout.dash(int_fields=1,real_fields=6)
+      stdout.put("#",int_width=TRUE)
+      stdout.put("Calculated")
+      stdout.put("Species")
+      stdout.put("Refined")
+      stdout.put("esd")
+      stdout.put("Data")
+      stdout.put("Species")
+      stdout.flush
+      stdout.dash(int_fields=1,real_fields=6)
+      do j = n_v,1,-1
+         i = n_v + 1 - j
+         stdout.put(i)
+         val = sqrt(max(x0(j),ZERO))*WAVENUMBER_PER_HARTREE
+         stdout.put(trim(adjustl(val.to_str("f12.1"))))
+         stdout.put(trim(sp0(j)))
+         val = sqrt(max(xv(j),ZERO))*WAVENUMBER_PER_HARTREE
+         stdout.put(trim(adjustl(val.to_str("f12.1"))))
+         val = w_esd(j)*WAVENUMBER_PER_HARTREE
+         stdout.put(trim(adjustl(val.to_str("f12.1"))))
+         if (w_shr(j)>=-HALF) then
+            val = w_shr(j)
+            stdout.put(trim(adjustl(val.to_str("f8.3"))))
+         else
+            stdout.put("--")
+         end
+         stdout.put(trim(spv(j)))
+         stdout.flush
+      end
+      stdout.dash(int_fields=1,real_fields=6)
+      stdout.flush
+
+      ! The relative change of the squared frequency of each calculated mode
+      .make_TLS_force_deviation(sv,ev,De)
+      stdout.text("For each calculated mode, lowest first: E, the relative change of its")
+      stdout.text("squared frequency in the refined force constants, with its esd; the")
+      stdout.text("fraction of its variance from the data; the frequency of the mode in")
+      stdout.text("the refined force constants, calculated*sqrt(1+E), with its esd; the")
+      stdout.text("fraction of the mode that is external motion; and its sigma.")
+      stdout.flush
+      stdout.dash(int_fields=1,real_fields=9)
+      stdout.put("#",int_width=TRUE)
+      stdout.put("Calc/cm^-1")
+      stdout.put("Species")
+      stdout.put("E")
+      stdout.put("esd")
+      stdout.put("Data")
+      stdout.put("Ref/cm^-1")
+      stdout.put("esd")
+      stdout.put("External")
+      stdout.put("Sigma")
+      stdout.flush
+      stdout.dash(int_fields=1,real_fields=9)
+      do j = n_v,1,-1
+         row = (j-1)*n_v - (j-1)*(j-2)/2 + 1
+         i = n_v + 1 - j
+         stdout.put(i)
+         val = sqrt(max(x0(j),ZERO))*WAVENUMBER_PER_HARTREE
+         stdout.put(trim(adjustl(val.to_str("f12.1"))))
+         stdout.put(trim(sp0(j)))
+         e_k = ev(row)
+         stdout.put(trim(adjustl(e_k.to_str("f12.4"))))
+         e_sd = sqrt(max(ZERO,dot_product(De(row,:),matmul(Csig,De(row,:)))))
+         stdout.put(trim(adjustl(e_sd.to_str("f12.4"))))
+         val = -ONE
+         if (shares) val = .TLS_data_fraction(De(row,:),Csig,Dw)
+         if (val>=-HALF) then
+            stdout.put(trim(adjustl(val.to_str("f8.3"))))
+         else
+            stdout.put("--")
+         end
+         if (ONE+e_k>ZERO) then
+            val = sqrt(max(x0(j),ZERO)*(ONE+e_k))*WAVENUMBER_PER_HARTREE
+            stdout.put(trim(adjustl(val.to_str("f12.1"))))
+            val = HALF*sqrt(max(x0(j),ZERO)/(ONE+e_k))*e_sd*WAVENUMBER_PER_HARTREE
+            stdout.put(trim(adjustl(val.to_str("f12.1"))))
+         else
+            stdout.put("--")
+            stdout.put("--")
+         end
+         if (shares) then
+            val = wx(j)
+            stdout.put(trim(adjustl(val.to_str("f8.3"))))
+            val = sg_e(row)
+            stdout.put(trim(adjustl(val.to_str("f8.3"))))
+         else
+            stdout.put("--")
+            stdout.put("--")
+         end
+         stdout.flush
+      end
+      stdout.dash(int_fields=1,real_fields=9)
+      stdout.flush
+      spv.destroy; sp0.destroy; sp.destroy
+
+      ! The sum of the data's shares, from Sigma and from the TLS parameters
+      if (shares AND .xray_data.ls.param_covariance.allocated AND .xray_data.ls.restraint_W.allocated) then
+         tr_s = .TLS_basis.dim2 + .TLS_null_basis.dim2
+         tr_s = tr_s - sum(matmul(Dw,Csig)*Dw)/.xray_data.GoF2
+         k_p = .TLS_basis.dim2
+         first = .TLS_first_param
+         tr_p = k_p
+         do i = first,first+k_p-1
+            do j = first,first+k_p-1
+               tr_p = tr_p - .xray_data.ls.param_covariance(i,j)*.xray_data.ls.restraint_W(j,i)
+            end
+         end
+         stdout.text("The sum of the data's fractions over the independent elements, which")
+         stdout.text("is the effective number of parameters of the motion:")
+         stdout.show("from the force constants         =",tr_s)
+         stdout.show("from the TLS parameters          =",tr_p)
+         stdout.flush
+      end
+
+      ! How far the refined are from the calculated
+      val = sum(ev*ev)
+      stdout.show("tr(E^2), refined from calculated =",val)
+      val = .TLS_force_derivative_error(sv)
+      stdout.show("d E / d Sigma, error rel. to f.d.=",trim(adjustl(val.to_str("es10.2"))))
+      stdout.show("Sigma, external motion           =",.xray_data.force_constant_restraint)
+      val = .xray_data.force_constant_restraint*sqrt(.xray_data.GoF2)
+      stdout.show("The same, multiplied by the GoF  =",val)
+      stdout.show("Sigma, internal motion           =",.xray_data.force_constant_sigma_int)
+      val = .xray_data.force_constant_sigma_int*sqrt(.xray_data.GoF2)
+      stdout.show("The same, multiplied by the GoF  =",val)
+      stdout.flush
+
+      ! The sigma that the size of the deviation implies, for the elements
+      ! between external modes, between internal modes, and between the two
+      if (shares) then
+         g_e2 = ZERO
+         g_gm = ZERO
+         g_ms = ZERO
+         g_n = 0
+         row = 0
+         do j = 1,n_v
+         do k = j,n_v
+            row = row + 1
+            val = .TLS_data_share(De(row,:),Csig,Vprior)
+            if (val<-HALF) cycle
+            grp = 3
+            if (wx(j)>=HALF AND wx(k)>=HALF) grp = 1
+            if (wx(j)<HALF AND wx(k)<HALF) grp = 2
+            g_n(grp) = g_n(grp) + 1
+            g_e2(grp) = g_e2(grp) + ev(row)*ev(row)
+            g_ms(grp) = g_ms(grp) + ew(row)*ew(row)
+            g_gm(grp) = g_gm(grp) + val
+         end
+         end
+         stdout.text("The elements of E in three groups: between external modes, between")
+         stdout.text("internal modes, and between an external and an internal mode. n: the")
+         stdout.text("number the site symmetry allows. Determined: the number of them that")
+         stdout.text("the data determine, the sum of one less the variance of each over")
+         stdout.text("its squared sigma. Implied: the sigma, multiplied by the GoF, that")
+         stdout.text("the size of the deviation implies, sqrt(sum of E^2 / Determined).")
+         stdout.text("Misfit: the sum of the squares of E over their sigmas, over GoF^2;")
+         stdout.text("it equals Determined when the sigmas agree with the deviation.")
+         stdout.flush
+         stdout.dash(int_fields=1,real_fields=5)
+         stdout.put("n",int_width=TRUE)
+         stdout.put("Group")
+         stdout.put("Sum of E^2")
+         stdout.put("Determined")
+         stdout.put("Implied")
+         stdout.put("Misfit")
+         stdout.flush
+         stdout.dash(int_fields=1,real_fields=5)
+         do grp = 1,3
+            stdout.put(g_n(grp))
+            if (grp==1) stdout.put("external")
+            if (grp==2) stdout.put("internal")
+            if (grp==3) stdout.put("mixed")
+            val = g_e2(grp)
+            stdout.put(trim(adjustl(val.to_str("f12.4"))))
+            val = g_gm(grp)
+            stdout.put(trim(adjustl(val.to_str("f12.4"))))
+            if (g_gm(grp)>ZERO) then
+               val = sqrt(g_e2(grp)/g_gm(grp))
+               stdout.put(trim(adjustl(val.to_str("f12.4"))))
+            else
+               stdout.put("--")
+            end
+            val = g_ms(grp)/.xray_data.GoF2
+            stdout.put(trim(adjustl(val.to_str("f12.4"))))
+            stdout.flush
+         end
+         stdout.dash(int_fields=1,real_fields=5)
+         stdout.flush
+      end
+
+      if (shares) then
+         wx.destroy; sg_e.destroy; Dw.destroy; ew.destroy
+         Vprior.destroy
+      end
+      De.destroy; ev.destroy; w_shr.destroy; w_esd.destroy
+      e_in.destroy; TD.destroy; g_in.destroy; c_in.destroy; f_in.destroy
+      Ti.destroy; Tm.destroy
+      DFs.destroy; Dm.destroy; Pm.destroy
+      g_el.destroy; c_el.destroy; f_el.destroy; G0.destroy; GY.destroy
+      Kk.destroy; xv.destroy; av.destroy; Yv.destroy; Smat.destroy
+      K0.destroy; x0.destroy; a0.destroy; Y0.destroy
+      freq.destroy; Gc.destroy; Hv.destroy; Sc.destroy
+      Gi.destroy; Gh.destroy; Gm.destroy; pr.destroy
+
+   end
+
+   put_TLS_effective_modes(sv)
+   ! Put the effective normal modes of the TLS body that the refined
+   ! covariance Sigma, "sv", implies. In mass-weighted coordinates the
+   ! covariance of the body's atoms is diagonal in these modes: each is an
+   ! orthonormal mass-weighted displacement of the atoms, as a normal mode
+   ! of a force constant matrix is, with mean-square amplitude <q^2> in
+   ! atomic units and the frequency of the harmonic oscillator that has
+   ! that amplitude at .soft_mode_temperature. With G = F^T M F, F the
+   ! displacement of every atom per unit of v = (t, lambda, Q_1 ... Q_K)
+   ! and M the masses, they are the eigenvectors y of G^1/2 Sigma G^1/2,
+   ! and the modes are M^1/2 F G^-1/2 y. The components of each atom are
+   ! along the principal axes of inertia. The modes are put from the
+   ! lowest frequency, each with the sign that makes its largest component
+   ! positive; a mode with a negative amplitude has no frequency and is put
+   ! last. Modes of equal amplitude are not unique.
+      self :: IN
+      sv :: VEC{REAL}, IN
+   ENSURE(.TLS_basis.allocated,"no TLS model")
+
+      Rm :: MAT{REAL}(3,3)
+      Fv,MF,Gm,Gh,Gi,Smat,St,evec,gvec,Lm,tmp :: MAT{REAL}@
+      geval,amp,frq,sm,col :: VEC{REAL}@
+      rowlab,sp :: VEC{STR}@
+      pr :: MAT{INT}@
+      table :: VEC{TABLE_COLUMN}@
+      kT,val,big :: REAL
+      n,n3,n_v,g,i,j,a,first,last,imax :: INT
+
+      n = .n_TLS_atoms
+      n3 = 3*n
+      n_v = 6 + .n_soft_modes
+      Rm = .TLS_inertial_axes
+      kT = .soft_mode_temperature/KELVIN_PER_HARTREE
+      if (kT<=ZERO) kT = .fragment_force_temperature/KELVIN_PER_HARTREE
+
+      ! The displacement of every atom per unit coordinate, and sqrt(mass)
+      Fv.create(n3,n_v)
+      sm.create(n3)
+      do g = 1,n
+         Fv(3*g-2:3*g,:) = .TLS_displacement_mx(g)
+         sm(3*g-2:3*g) = sqrt(.fragment_atom(g).mass*MASS_OF_ELECTRON_PER_AMU)
+      end
+      MF.create(n3,n_v)
+      do i = 1,n3
+         MF(i,:) = sm(i)*Fv(i,:)
+      end
+
+      ! G = F^T M F, and its square root and inverse square root
+      Gm.create(n_v,n_v)
+      Gm.to_product_of(MF,MF,transpose_a=TRUE)
+      geval.create(n_v)
+      gvec.create(n_v,n_v)
+      Gm.solve_symmetric_eigenproblem(geval,gvec)
+      Gh.create(n_v,n_v)
+      Gi.create(n_v,n_v)
+      Gh = ZERO
+      Gi = ZERO
+      do a = 1,n_v
+         do i = 1,n_v
+         do j = 1,n_v
+            Gh(i,j) = Gh(i,j) + gvec(i,a)*sqrt(geval(a))*gvec(j,a)
+            Gi(i,j) = Gi(i,j) + gvec(i,a)*gvec(j,a)/sqrt(geval(a))
+         end
+         end
+      end
+
+      ! Sigma as a matrix, and its modes
+      .TLS_sigma_pairs(pr)
+      Smat.create(n_v,n_v)
+      Smat = ZERO
+      do i = 1,pr.dim2
+         Smat(pr(1,i),pr(2,i)) = sv(i)
+         Smat(pr(2,i),pr(1,i)) = sv(i)
+      end
+      St.create(n_v,n_v)
+      St = matmul(Gh,matmul(Smat,Gh))
+      amp.create(n_v)
+      evec.create(n_v,n_v)
+      St.solve_symmetric_eigenproblem(amp,evec)
+
+      ! The modes as mass-weighted displacements in the axes of inertia,
+      ! largest amplitude first, largest component positive
+      tmp.create(n_v,n_v)
+      tmp.to_product_of(Gi,evec)
+      Lm.create(n3,n_v)
+      frq.create(n_v)
+      col.create(n3)
+      do j = 1,n_v
+         a = n_v + 1 - j
+         col = matmul(MF,tmp(:,a))
+         do g = 1,n
+            col(3*g-2:3*g) = matmul(Rm,col(3*g-2:3*g))
+         end
+         big = maxval(abs(col))
+         imax = 1
+         do i = 1,n3
+            if (abs(col(i))<0.999999d0*big) cycle
+            imax = i
+            exit
+         end
+         if (col(imax)<ZERO) col = -col
+         do i = 1,n3
+            if (abs(col(i))<TOL(6)) col(i) = ZERO
+         end
+         Lm(:,j) = col
+         frq(j) = ZERO
+         if (amp(a)>ZERO) frq(j) = ::frequency_for_amplitude(amp(a),kT)*WAVENUMBER_PER_HARTREE
+      end
+
+      stdout.flush
+      stdout.text("Effective normal modes of the TLS body, from the refined Sigma.")
+      stdout.text(". In mass-weighted coordinates the covariance of the atoms of the body")
+      stdout.text("  is diagonal in these modes. Each column is a mode, as a mass-weighted")
+      stdout.text("  displacement of the atoms along the principal axes of inertia 1, 2")
+      stdout.text("  and 3, of unit length.")
+      stdout.text(". The heading of a column is the frequency, in cm^-1, of the harmonic")
+      stdout.text("  oscillator that has the mode's mean-square amplitude <q^2> at the")
+      stdout.text("  temperature below, and under it <q^2> in atomic units. A mode with a")
+      stdout.text("  negative <q^2> has no frequency and is given as 0.")
+      stdout.text(". Lowest frequency first; the largest component of a mode is positive.")
+      stdout.flush
+      val = kT*KELVIN_PER_HARTREE
+      stdout.show("Temperature /K                  =",val)
+      stdout.flush
+
+      ! The symmetry species of each mode
+      .make_TLS_mode_species(evec,amp,Gh,Gi,sp)
+      stdout.text("The symmetry species of each mode in the point group of the site:")
+      stdout.flush
+      stdout.dash(int_fields=1,real_fields=3)
+      stdout.put("#",int_width=TRUE)
+      stdout.put("Freq/cm^-1")
+      stdout.put("<q^2>/au")
+      stdout.put("Species")
+      stdout.flush
+      stdout.dash(int_fields=1,real_fields=3)
+      do j = 1,n_v
+         a = n_v + 1 - j
+         stdout.put(j)
+         val = frq(j)
+         stdout.put(trim(adjustl(val.to_str("f12.2"))))
+         val = amp(a)
+         stdout.put(trim(adjustl(val.to_str("f12.3"))))
+         stdout.put(trim(sp(a)))
+         stdout.flush
+      end
+      stdout.dash(int_fields=1,real_fields=3)
+      stdout.flush
+      sp.destroy
+
+      rowlab.create(n3)
+      do g = 1,n
+         do i = 1,3
+            rowlab(3*g-3+i) = trim(.fragment_atom(g).tag)//" "//trim(i.to_str)
+         end
+      end
+      do first = 1,n_v,8
+         last = min(first+7,n_v)
+         table.create(last-first+2)
+         table(1).set_heading("Atom, axis")
+         table(1).set_subhead(" ")
+         table(1).set_width_from(rowlab)
+         table(1).set_values(rowlab)
+         do j = first,last
+            a = n_v + 1 - j
+            val = frq(j)
+            table(j-first+2).set_heading(trim(adjustl(val.to_str("f12.2"))))
+            val = amp(a)
+            table(j-first+2).set_subhead(trim(adjustl(val.to_str("f12.3"))))
+            table(j-first+2).set_values(Lm(:,j))
+         end
+         table.put
+         table.destroy
+         stdout.flush
+      end
+
+      rowlab.destroy
+      col.destroy; frq.destroy; Lm.destroy; tmp.destroy
+      evec.destroy; amp.destroy; St.destroy; Smat.destroy; pr.destroy
+      Gi.destroy; Gh.destroy; gvec.destroy; geval.destroy; Gm.destroy
+      MF.destroy; sm.destroy; Fv.destroy
+
+   end
+
+   put_TLS_resolution(by_element,lab_p,upp)
+   ! Put how far the data, as against the restraints, determine the TLS
+   ! parameters. With A the normal matrix of the data and W that of the
+   ! restraints, the resolution matrix is (A+W)^-1 A = 1 - C W, where C is
+   ! the covariance of the parameters. Its diagonal element for a
+   ! parameter is near one if the data determine it and near zero if the
+   ! restraints do; its trace is the effective number of parameters. For
+   ! the TLS parameters alone, the others being eliminated, its
+   ! eigenvalues lie between zero and one, and each belongs to one linear
+   ! combination of the parameters, of which it is the fraction that the
+   ! data determine. If "by_element" each parameter is one refined element
+   ! of Sigma, with name "lab_p" and "upp" units per unit parameter; the
+   ! diagonal elements and the combinations are then put by element, each
+   ! element of a combination in units of its esd.
+      self :: IN
+      by_element :: BIN, IN
+      lab_p :: VEC{STR}, IN
+      upp :: VEC{REAL}, IN
+   ENSURE(.TLS_basis.allocated,"no TLS model")
+
+      Gam,Cpp,Rpp,Ch,Ci,Mm,evec,Y,tmp :: MAT{REAL}@
+      eval,mu,c :: VEC{REAL}@
+      line :: STR
+      tr,val,big :: REAL
+      k,first,n_p,i,j,a,n_on_line :: INT
+
+      stdout.flush
+      stdout.text("What the data determine of the TLS parameters, as against the")
+      stdout.text("restraints: 1 is all from the data, 0 all from the restraints.")
+      stdout.flush
+      if (.xray_data.ls.param_covariance.deallocated) then
+         stdout.text("There is no covariance of the parameters, so this is not known.")
+         stdout.flush
+         return
+      end
+      if (.xray_data.ls.restraint_W.deallocated) then
+         stdout.text("There are no restraints: the data determine every parameter.")
+         stdout.flush
+         return
+      end
+
+      k = .TLS_basis.dim2
+      first = .TLS_first_param
+      n_p = .xray_data.ls.param_covariance.dim1
+
+      ! The resolution matrix of all the parameters, and its trace
+      Gam.create(n_p,n_p)
+      Gam.to_product_of(.xray_data.ls.param_covariance,.xray_data.ls.restraint_W)
+      Gam = -Gam
+      tr = ZERO
+      do i = 1,n_p
+         Gam(i,i) = Gam(i,i) + ONE
+         tr = tr + Gam(i,i)
+      end
+      stdout.show("Sum of its diagonal             =",tr)
+      val = .xray_data.ls.n_param_eff
+      stdout.show("Effective no. of these params.  =",val)
+      stdout.flush
+
+      ! Its diagonal, element by element
+      if (by_element) then
+         stdout.text("Its diagonal element for each refined element of Sigma:")
+         line = " "
+         n_on_line = 0
+         do i = 1,k
+            val = Gam(first+i-1,first+i-1)
+            line = trim(line)//"  "//trim(lab_p(i))//" "//trim(adjustl(val.to_str("f8.3")))
+            n_on_line = n_on_line + 1
+            if (n_on_line<6 AND i<k) cycle
+            stdout.text(trim(line))
+            line = " "
+            n_on_line = 0
+         end
+         stdout.flush
+      end
+
+      ! The TLS block: C^1/2 and C^-1/2
+      Cpp = .xray_data.ls.param_covariance(first:first+k-1,first:first+k-1)
+      Rpp = .xray_data.ls.restraint_W(first:first+k-1,first:first+k-1)
+      eval.create(k)
+      evec.create(k,k)
+      tmp = Cpp
+      tmp.solve_symmetric_eigenproblem(eval,evec)
+      big = max(maxval(eval),TOL(30))
+      Ch.create(k,k)
+      Ci.create(k,k)
+      Ch = ZERO
+      Ci = ZERO
+      do a = 1,k
+         if (eval(a)<=TOL(12)*big) cycle
+         do i = 1,k
+         do j = 1,k
+            Ch(i,j) = Ch(i,j) + evec(i,a)*sqrt(eval(a))*evec(j,a)
+            Ci(i,j) = Ci(i,j) + evec(i,a)*evec(j,a)/sqrt(eval(a))
+         end
+         end
+      end
+
+      ! The eigenvalues 1 - mu, mu those of C^1/2 W C^1/2
+      Mm.create(k,k)
+      Mm = matmul(Ch,matmul(Rpp,Ch))
+      mu.create(k)
+      Y.create(k,k)
+      Mm.solve_symmetric_eigenproblem(mu,Y)
+
+      stdout.text("The fraction that the data determine of each of as many linear")
+      stdout.text("combinations of the TLS parameters, the best determined first:")
+      if (by_element) then
+         stdout.text("after each, its combination of the refined elements, each element in")
+         stdout.text("units of its esd, the largest coefficient being one; those below")
+         stdout.text("0.05 are left out.")
+      end
+      stdout.flush
+      c.create(k)
+      do a = 1,k
+         val = ONE - mu(a)
+         line = trim(a.to_str)//":  "//trim(adjustl(val.to_str("f8.4")))
+         if (by_element) then
+            c = matmul(Ci,Y(:,a))
+            do i = 1,k
+               c(i) = c(i)*sqrt(max(Cpp(i,i),ZERO))
+            end
+            big = ZERO
+            do i = 1,k
+               if (abs(c(i))>abs(big)) big = c(i)
+            end
+            if (abs(big)>ZERO) c = c/big
+            n_on_line = 0
+            do i = 1,k
+               if (abs(c(i))<0.05d0) cycle
+               val = c(i)
+               line = trim(line)//"  "//trim(lab_p(i))//" "//trim(adjustl(val.to_str("f8.3")))
+               n_on_line = n_on_line + 1
+               if (n_on_line<6) cycle
+               stdout.text(trim(line))
+               line = "         "
+               n_on_line = 0
+            end
+            if (n_on_line>0) stdout.text(trim(line))
+         else
+            stdout.text(trim(line))
+         end
+      end
+      stdout.flush
+
+      c.destroy; Y.destroy; mu.destroy; Mm.destroy
+      Ci.destroy; Ch.destroy; tmp.destroy
+      evec.destroy; eval.destroy; Rpp.destroy; Cpp.destroy; Gam.destroy
+
+   end
+
+   put_TLS_determinable_combinations(sv,Csig)
+   ! Put which combinations of the elements of Sigma the ADPs of the TLS
+   ! body determine: the number of them, and the elementary null vectors,
+   ! each a smallest set of elements that the ADPs cannot separate. Then,
+   ! if the force constants of the body in its surroundings are known, put
+   ! the covariance calculated from them beside the refined one, "sv", with
+   ! the frequency by which the calculated value of each element is
+   ! ranked, and what the data determine as against the restraints. Sigma
+   ! is in the principal axes of inertia of the TLS body, and "Csig" is the
+   ! covariance of "sv".
+      self :: IN
+      sv :: VEC{REAL}, IN
+      Csig :: MAT{REAL}, IN
+   ENSURE(.TLS_basis.allocated,"no TLS model")
+
+      Rm :: MAT{REAL}(3,3)
+      Pm,Jm,Ns,Em,Gf,Tm,Ti,TQ :: MAT{REAL}@
+      cj,fac,v,s_in,wbar,freq,upp :: VEC{REAL}@
+      el,order,ref,fix :: VEC{INT}@
+      lab,lab_p :: VEC{STR}@
+      line :: STR
+      big :: REAL
+      k,n_r,n_e,i,e,m,n_on_line,n_tied,n_bad :: INT
+      ranked,by_element :: BIN
+
+      .make_TLS_determinable(el,Pm,Jm,cj,Ns,n_r)
+      .make_TLS_sigma_labels(lab,fac)
+      k = el.dim
+
+      stdout.flush
+      stdout.text("=============================================")
+      stdout.text("Combinations of Sigma that the ADPs determine")
+      stdout.text("=============================================")
+      stdout.flush
+      stdout.text(". Sigma is in the principal axes of inertia of the TLS body.")
+      stdout.text(". T is in A^2, L in deg^2 and S in A deg, with its first index for")
+      stdout.text("  lambda. a is the amplitude of a soft mode, in au. Ct, Cl and Cq are")
+      stdout.text("  the covariances of a soft mode with a translation (au A), with a")
+      stdout.text("  libration (au deg) and with another soft mode (au); their first")
+      stdout.text("  index is the soft mode.")
+      stdout.flush
+      stdout.text("The axes of inertia, one in each row, smallest moment first; indices")
+      stdout.text("1, 2 and 3 of the elements refer to them in this order:")
+      Rm = .TLS_inertial_axes
+      do i = 1,3
+         stdout.put(Rm(i,1)); stdout.put(Rm(i,2)); stdout.put(Rm(i,3))
+         stdout.flush
+      end
+      stdout.flush
+      .put_TLS_site_symmetry
+      stdout.show("Independent elements of Sigma   =",k)
+      stdout.show("Combinations the ADPs determine =",n_r)
+      stdout.show("Undetermined directions         =",k-n_r)
+      stdout.flush
+
+      stdout.text("The elements of Sigma that the site symmetry leaves independent:")
+      line = " "
+      n_on_line = 0
+      do i = 1,k
+         line = trim(line)//"  "//trim(lab(el(i)))
+         n_on_line = n_on_line + 1
+         if (n_on_line<10 AND i<k) cycle
+         stdout.text(trim(line))
+         line = " "
+         n_on_line = 0
+      end
+      stdout.flush
+
+      ! The elements that the symmetry ties to those
+      n_tied = 0
+      do m = 1,lab.dim
+         if (any(el==m)) cycle
+         if (all(Pm(m,:)==ZERO)) cycle
+         if (n_tied==0) stdout.text("Elements that the site symmetry ties to them:")
+         n_tied = n_tied + 1
+         line = "  "//trim(lab(m))//" ="
+         do i = 1,k
+            if (Pm(m,i)==ZERO) cycle
+            big = Pm(m,i)*fac(m)/fac(el(i))
+            line = trim(line)//" "//trim(adjustl(big.to_str("f12.6")))//" "//trim(lab(el(i)))
+         end
+         stdout.text(trim(line))
+      end
+      if (n_tied>0) stdout.flush
+
+      ! The elementary null vectors, in the units of the elements
+      .make_elementary_null_vectors(Ns,Em,n_e)
+      if (n_e<0) then
+         stdout.text("There are too many undetermined directions to list their elementary")
+         stdout.text("null vectors.")
+         stdout.flush
+      else if (n_e>12) then
+         stdout.show("Elementary null vectors         =",n_e)
+         stdout.text("They are too many to list: among the elements below, any set of the")
+         stdout.text("right size can be the fixed ones.")
+         stdout.flush
+      else if (n_e>0) then
+         stdout.text("Elementary null vectors. Each is a smallest set of elements that the")
+         stdout.text("ADPs cannot separate: changing them together, in the proportions")
+         stdout.text("given, changes no ADP.")
+         stdout.flush
+         v.create(k)
+         do e = 1,n_e
+            do i = 1,k
+               v(i) = Em(i,e)*fac(el(i))/cj(i)
+            end
+            big = maxval(abs(v))
+            v = v/big
+            line = trim(e.to_str)//":"
+            n_on_line = 0
+            do i = 1,k
+               if (Em(i,e)==ZERO) cycle
+               big = v(i)
+               line = trim(line)//"  "//trim(lab(el(i)))//" "//trim(adjustl(big.to_str("es12.4")))
+               n_on_line = n_on_line + 1
+               if (n_on_line<5) cycle
+               stdout.text(trim(line))
+               line = "  "
+               n_on_line = 0
+            end
+            if (n_on_line>0) stdout.text(trim(line))
+         end
+         stdout.flush
+         v.destroy
+      end
+
+      ! The refined and the fixed elements: taken in the order above, or
+      ! from the least trusted
+      ranked = FALSE
+      if (.fragment_force_constants.allocated) then
+         .make_TLS_calculated_elements(s_in,wbar,freq,n_bad)
+         ranked = n_bad==0
+         if (ranked) .make_TLS_trust_order(el,wbar,order)
+         freq.destroy; wbar.destroy; s_in.destroy
+      end
+      if (NOT ranked) then
+         order.create(k)
+         do i = 1,k
+            order(i) = i
+         end
+      end
+      .make_TLS_null_basis(Jm,cj,order,n_r,ref,fix,Gf)
+
+      ! A basis of the undetermined directions, one for each fixed element
+      if (k>n_r) then
+         stdout.show("Undetermined part of Sigma      =",trim(.xray_data.TLS_null_space))
+         stdout.flush
+         stdout.text("A basis of the undetermined directions. The elements are taken")
+         if (ranked) then
+            stdout.text("from the one whose calculated value is trusted least (see below);")
+         else
+            stdout.text("in the order above;")
+         end
+         stdout.text("one whose effect on the ADPs can be made up from those")
+         stdout.text("before it is fixed. Each line gives a fixed element, and the changes")
+         stdout.text("of the others that go with a change of one unit in it and leave")
+         stdout.text("every ADP as it was.")
+         stdout.flush
+         do e = 1,fix.dim
+            line = trim(lab(el(fix(e))))//":"
+            n_on_line = 0
+            do i = 1,ref.dim
+               big = -Gf(i,e)*fac(el(ref(i)))/fac(el(fix(e)))
+               if (abs(Gf(i,e))*cj(ref(i))/cj(fix(e))<TOL(6)) cycle
+               line = trim(line)//"  "//trim(lab(el(ref(i))))//" "//trim(adjustl(big.to_str("es12.4")))
+               n_on_line = n_on_line + 1
+               if (n_on_line<5) cycle
+               stdout.text(trim(line))
+               line = "  "
+               n_on_line = 0
+            end
+            if (n_on_line>0 OR ref.dim==0) stdout.text(trim(line))
+         end
+         stdout.flush
+      end
+
+      ! The independent elements: refined, with esds, and calculated
+      .put_TLS_independent_elements(el,lab,fac,sv,Csig)
+
+      ! The effective normal modes that Sigma implies
+      .put_TLS_effective_modes(sv)
+
+      ! The effective force constants, beside the calculated ones
+      if (ranked) .put_TLS_force_constants(el,lab,sv,Csig)
+
+      ! What the data, as against the restraints, determine. With fixed
+      ! elements each parameter is one refined element: its name, and its
+      ! size in the units it is put in per unit parameter.
+      by_element = .xray_data.TLS_null_space=="fixed_elements" AND ref.dim==.TLS_basis.dim2
+      lab_p.create(.TLS_basis.dim2)
+      upp.create(.TLS_basis.dim2)
+      lab_p = " "
+      upp = ONE
+      if (by_element) then
+         .make_TLS_sigma_rotation(Tm,Ti)
+         TQ.create(.n_TLS_sigma,.TLS_basis.dim2)
+         TQ.to_product_of(Tm,.TLS_basis)
+         do i = 1,ref.dim
+            m = el(ref(i))
+            lab_p(i) = lab(m)
+            upp(i) = TQ(m,i)*fac(m)
+         end
+         TQ.destroy; Ti.destroy; Tm.destroy
+      end
+      .put_TLS_resolution(by_element,lab_p,upp)
+      upp.destroy; lab_p.destroy
+
+      Gf.destroy; fix.destroy; ref.destroy; order.destroy
+      Em.destroy; lab.destroy; fac.destroy
+      Ns.destroy; cj.destroy; Jm.destroy; Pm.destroy; el.destroy
+
+   end
+
+   put_TLS_independent_elements(el,lab,fac,sv,Csig)
+   ! Put the independent elements "el" of Sigma, with names "lab" and unit
+   ! factors "fac", in the principal axes of inertia of the TLS body: the
+   ! refined value from "sv" and its esd from "Csig", the covariance of
+   ! "sv"; and, if .fragment_force_constants is set, the value calculated
+   ! from them. Each element belongs to a segment of the force constants:
+   ! rigid (T, L, S), coupling (a soft mode with the rigid body) or
+   ! internal (soft modes). The frequency given with element pq is
+   ! sqrt(w_p w_q), where w_p^2 is the diagonal force constant of
+   ! coordinate p divided by its mass: the calculated value of an element
+   ! is trusted more the higher it is. A fixed element has no esd.
+      self :: IN
+      el :: VEC{INT}, IN
+      lab :: VEC{STR}, IN
+      fac,sv :: VEC{REAL}, IN
+      Csig :: MAT{REAL}, IN
+
+      Tm,Ti,TC :: MAT{REAL}@
+      freq,s_in,r_in,e_in,wbar :: VEC{REAL}@
+      pr :: MAT{INT}@
+      sp :: VEC{STR}@
+      seg,total :: STR
+      val :: REAL
+      n_sig,n_bad,n_low,i,m,p,q :: INT
+      calc :: BIN
+
+      n_sig = .n_TLS_sigma
+      .TLS_sigma_pairs(pr)
+
+      ! The refined elements and their esds, in the axes of inertia
+      .make_TLS_sigma_rotation(Tm,Ti)
+      r_in.create(n_sig)
+      r_in.to_product_of(Tm,sv)
+      TC.create(n_sig,n_sig)
+      TC.to_product_of(Tm,Csig)
+      e_in.create(n_sig)
+      do m = 1,n_sig
+         e_in(m) = sqrt(max(ZERO,dot_product(TC(m,:),Tm(m,:))))
+      end
+
+      ! The calculated ones
+      calc = FALSE
+      if (.fragment_force_constants.allocated) then
+         .make_TLS_calculated_elements(s_in,wbar,freq,n_bad)
+         calc = n_bad==0
+         stdout.text("Sigma calculated from the force constants of the TLS body in its")
+         stdout.text("surroundings is put beside the refined one. The frequency is that by")
+         stdout.text("which the calculated value is ranked: the higher, the more it is")
+         stdout.text("trusted.")
+         stdout.flush
+         stdout.show("Temperature /K                  =",.fragment_force_temperature)
+         stdout.show("No. of modes                    =",freq.dim)
+         stdout.show("   below 1 cm^-1 or imaginary   =",n_bad)
+         n_low = min(6,freq.dim)
+         stdout.text("The lowest frequencies /cm^-1:")
+         do i = 1,n_low
+            stdout.put(freq(i))
+         end
+         stdout.flush
+         if (n_bad>0) then
+            stdout.text("The force constants do not hold the body in place, so there is no")
+            stdout.text("calculated Sigma.")
+         end
+         stdout.flush
+      end
+
+      stdout.text("The independent elements of Sigma in the principal axes of inertia,")
+      stdout.text("each with the symmetry species of its two coordinates:")
+      stdout.flush
+      .make_TLS_coordinate_species(sp,total)
+      stdout.dash(int_fields=1,real_fields=7)
+      stdout.put("#",int_width=TRUE)
+      stdout.put("Element")
+      stdout.put("Species")
+      stdout.put("Segment")
+      stdout.put("Freq/cm^-1")
+      stdout.put("Calculated")
+      stdout.put("Refined")
+      stdout.put("esd")
+      stdout.flush
+      stdout.dash(int_fields=1,real_fields=7)
+      do i = 1,el.dim
+         m = el(i)
+         p = pr(1,m)
+         q = pr(2,m)
+         seg = "internal"
+         if (p<=6) seg = "coupling"
+         if (q<=6) seg = "rigid"
+         stdout.put(i)
+         stdout.put(trim(lab(m)))
+         stdout.put(trim(sp(p)))
+         stdout.put(trim(seg))
+         if (calc) then
+            val = sqrt(wbar(p)*wbar(q))
+            stdout.put(trim(adjustl(val.to_str("f12.2"))))
+            val = s_in(m)*fac(m)
+            stdout.put(trim(adjustl(val.to_str("f14.6"))))
+         else
+            stdout.put("--")
+            stdout.put("--")
+         end
+         val = r_in(m)*fac(m)
+         stdout.put(trim(adjustl(val.to_str("f14.6"))))
+         val = e_in(m)*abs(fac(m))
+         if (val>TOL(12)) then; stdout.put(trim(adjustl(val.to_str("f14.6"))))
+         else;               stdout.put("fixed")
+         end
+         stdout.flush
+      end
+      stdout.dash(int_fields=1,real_fields=7)
+      stdout.flush
+      sp.destroy
+
+      if (.fragment_force_constants.allocated) then
+         freq.destroy; wbar.destroy; s_in.destroy
+      end
+      e_in.destroy; TC.destroy; r_in.destroy
+      Ti.destroy; Tm.destroy; pr.destroy
 
    end
 

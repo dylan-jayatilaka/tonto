@@ -1260,3 +1260,620 @@ Removed from REPORT §5 as a check, not a result (Dylan). The text as it was:
 > 4070.6 and 4188.8; Tonto uses average atomic masses and Gaussian isotopic ones. At 0 K the
 > hydrogen U^high has principal values 0.0043 and 0.0038 Å² in the molecular plane and zero out of
 > it, where water has no internal mode. The O–H stretch alone gives ħ/2μω ≈ 0.0046 Å².
+
+
+## 12. Determinable combinations, fixed elements and the resolution matrix
+
+**Drafted 2026-12-22 for Dylan's approval. Nothing here is coded.** The theory is in the paper
+(2026-ADP-I), Sections 2.5 "Determinable combinations" and 2.8 "What the data determine". This
+section is the Tonto side. It follows a discussion of Dylan with Hans-Beat Bürgi: report hard numbers
+only for the combinations the data can determine, as Schomaker and Trueblood (1998, Table 2) did.
+
+### 12.1 How this links to the earlier plans
+
+- **§10.4, exact removal of the null space.** Kept, but changed in one respect. Today the null
+  space is removed by taking an orthogonal basis of the rest (`make_TLS_jacobian_columns`, the
+  stage "Drop what no U sees"). Fitting $`\Sigma`$ back from the ADPs then gives the solution of smallest
+  norm, which depends on the units and has no physical meaning. Here the null space is removed by
+  **fixing chosen elements of $`\Sigma`$ at calculated values** and refining the others.
+- **§10.5, targets from a Hessian with the neighbours present.** Item 1 of its to-do list builds
+  $`\Sigma^0`$ for $`(\mathbf{t},\boldsymbol\lambda,Q_1,\dots,Q_K)`$. That is the same $`\Sigma^0`$ as here, eq. (12.3). It is
+  built once and used twice: as the values of the fixed elements, and as restraint targets.
+- **§11.2 (b)–(d), the crystal force field as a prior.** Same use of $`\Sigma^0`$; the source there is
+  the CRYSTAL Γ-point force field, here the block of the seven-molecule cluster.
+- **The persistent-$`\Sigma`$ plan of 2026-12-16 (keyword `keep_tls_null_space=`, branch
+  `tls-keep-null-space`) is superseded.** It was needed because a part of $`\Sigma`$ that changes no ADP
+  is lost when $`\Sigma`$ is refitted from the ADPs each cycle. With fixed elements the refined elements
+  and the ADPs determine each other uniquely, eq. (12.2), so $`\Sigma`$ need not be stored between cycles.
+  The branch is still the place for this work.
+- **The molecular Einstein model (paper Section 2.7)** uses the same machinery with the Einstein
+  modes as coordinates, and needs no stored $`\Sigma`$ either. It comes after the steps below.
+
+### 12.2 The equations the code needs
+
+Let $`\boldsymbol\sigma`$ hold the $`n`$ elements of $`\Sigma`$ that the site symmetry leaves independent, in the
+inertial frame, and let $`J`$ be the derivative of all the ADPs with respect to $`\boldsymbol\sigma`$. $`J`$ has rank
+$`r`$ and a null space of dimension $`d = n - r`$. Divide the elements into $`r`$ refined ones (E) and $`d`$
+fixed ones (F), such that the columns $`J_E`$ are linearly independent. Then
+
+```math
+J_F = J_E\,G , \qquad G = (J_E^{\mathsf T} J_E)^{-1} J_E^{\mathsf T} J_F . \qquad (12.1)
+```
+
+With the fixed elements at calculated values $`\boldsymbol\sigma_F^0`$, the refined values that reproduce the ADPs
+of any $`\boldsymbol\sigma`$ are
+
+```math
+\tilde{\boldsymbol\sigma}_E = \boldsymbol\sigma_E + G\,(\boldsymbol\sigma_F - \boldsymbol\sigma_F^0) . \qquad (12.2)
+```
+
+So each refined value is one determinable combination, and the rows of $`G`$ state which. The
+columns of $`[-G\,;\,1]`$ are a basis of the null space.
+
+**The calculated covariance.** With $`\mathbf{l}_k^{\rm E}`$, $`\omega_k^{\rm E}`$ the $`3N`$ modes of the unprojected
+mass-weighted force constants of the molecule in its fixed surroundings, and $`a_k^0`$ the harmonic
+amplitude, eq. (3), at $`\omega_k^{\rm E}`$,
+
+```math
+\Sigma^0_{pq} = \sum_{k=1}^{3N} W_{pk}\,a_k^0\,W_{qk} , \qquad (12.3)
+```
+
+where $`W_{pk}`$ is the rigid-body projection of mode $`k`$ (paper eq. for $`C_{\kappa k}`$) when $`p`$ is a
+translation or a libration, and $`\mathbf{l}_p^{\mathsf T}\mathbf{l}_k^{\rm E}`$ when $`p`$ is a soft mode of the isolated
+molecule.
+
+**The order of trust.** In the basis of the six rigid-body vectors and the internal modes of the
+isolated molecule, the force constants divide into a rigid segment, an internal segment and a
+coupling segment. Elements of $`\Sigma`$ are ranked: internal segment ($`\Sigma_Q`$) most trusted, coupling
+segment ($`C_t`$, $`C_\lambda`$) next, rigid segment ($`T`$, $`L`$, $`S`$) least. Within a segment, element $`pq`$
+ranks by $`(\bar\omega_p\bar\omega_q)^{1/2}`$, the higher the more trusted, $`\bar\omega_p^2`$ being the diagonal force
+constant of coordinate $`p`$. Elements are taken from the least trusted; one is refined if its column
+of $`J`$ is independent of those already taken, and fixed otherwise. This is the greedy algorithm
+(Edmonds 1971), and for a given ranking its result is unique.
+
+**The resolution matrix.** With $`A`$ the normal matrix of the data and $`R`$ that of the restraints,
+
+```math
+\Gamma = (A+R)^{-1}A , \qquad A\,\mathbf{x}_i = \gamma_i\,(A+R)\,\mathbf{x}_i . \qquad (12.4)
+```
+
+$`\Gamma_{ii}`$ is printed with each refined element and the $`\gamma_i`$ with their combinations. Tonto's
+normal matrix holds all the parameters, positions and scale included, and $`R`$ is zero for those. The
+block of $`\Gamma`$ for the motion parameters is then the same as the paper's form with the positions and
+scale eliminated, so nothing extra has to be computed.
+
+### 12.3 Steps, each with its check
+
+Each step changes nothing for an input that does not ask for it.
+
+| step | what | check |
+|---|---|---|
+| A | **Report only.** In `make_TLS_jacobian_columns`, after the site symmetry: choose independent elements of $`\Sigma`$ in the inertial frame, form $`J`$, print $`n`$, $`r`$, $`d`$ and the elementary null vectors (the null vectors of smallest support), species by species. No change to the refinement. | TLS alone gives one vector, $`(S_{11},S_{22},S_{33})`$ with equal components. Urea $`K = 4`$ with correlations gives $`d`$ equal to the number of directions dropped today, four of them out of plane, in agreement with the outside script of 2026-12-16. |
+| B | **$`\Sigma^0`$ from the segmented force constants**, eq. (12.3): read the unprojected $`3N\times3N`$ block, print the three segments, the $`\bar\omega_p`$, and $`\Sigma^0`$ in the inertial frame as $`T`$, $`L`$, $`S`$, amplitudes and correlations. No change to the refinement. | With an isolated-molecule Hessian the rigid and coupling segments are zero to rounding and $`\Sigma^0`$ is diagonal with the $`a_k^0`$. With `fcm_cluster7_mm2.txt` all 24 frequencies are real, the six cage modes at 47 to 172 cm⁻¹, and the wag correlations are those of the outside script ($`-0.24`$ and $`-0.12`$). $`\Sigma^0`$ has no negative eigenvalue. |
+| C | **Fixed elements.** Rank the elements, divide them by the greedy rule, print the division and $`G`$. With the new keyword, the refinement's motion parameters are the refined elements; `make_TLS_sigma_vector` subtracts the fixed elements' ADPs before its fit, and the rebuild of the ADPs adds them. | With every restraint off, GoF and ADPs equal those of today's run to the printed digit, because the two span the same ADPs. The refined elements equal eq. (12.2) applied to today's smallest-norm solution. The solver drops no direction, and every refined element has an esd. |
+| D | **Restraints with fixed elements.** Positivity kept. For the refined cross terms, run both choices: no restraint, and a restraint toward $`\rho^0_{pq}`$ from $`\Sigma^0`$ (§10.5, item 2) in place of zero. | GoF, $`p_{\rm eff}`$ and the Hamilton test between the two; "Directions of Sigma held at 0" should fall to none if the calculated values are sensible. |
+| E | **Resolution output**, eq. (12.4): $`\Gamma_{ii}`$ beside each refined element in the $`\Sigma`$ table, and the $`\gamma_i`$ with their combinations. | The $`\Gamma_{ii}`$ of all parameters sum to the printed $`p_{\rm eff}`$. With restraints off every $`\Gamma_{ii}`$ and $`\gamma_i`$ is one. Every $`\gamma_i`$ lies between zero and one. |
+| F | **Urea reruns on the Mac** with steps C to E: the $`K = 4`$ correlated model first, then per wavefunction as in the paper. | New Table 6: refined elements with esd and $`\Gamma_{ii}`$; null vectors and $`G`$ for the supplement. Hydrogen ADPs against neutron. $`T`$, $`L`$, $`S`$ against Table 8 of Capelli et al. (2000). |
+| G | **Molecular Einstein model** (paper Section 2.7) on the same machinery. | To be planned when F is done. |
+
+**Where the code goes.** All in `foofiles/crystal.foo` beside the routines named above, plus one
+keyword in `types.foo` and its reader. Rough sizes: A 80 lines, B 120, C 60, E 40.
+
+**Building and testing.** Debug build in the `tls-keep-null-space` worktree with the quick urea job
+for the edit loop, then a release build and `ctest -L short` before any merge. No build is started
+without Dylan's word, and only one process writes that tree.
+
+### 12.4 Decisions wanted from Dylan
+
+1. **The keyword.** Proposed: `tls_null_space=` with values `minimum_norm` (today's behaviour, the
+   default, so present results and tests do not change) and `fixed_elements`.
+2. **The order of trust.** The segment order and the frequency rule are a proposal, to be agreed
+   with Hans-Beat. The code takes the ranking as a list, so changing the rule later is cheap.
+3. **Restraint on the refined cross terms** (step D): none, or toward $`\rho^0_{pq}`$. Proposed: run both
+   on urea and decide from the Hamilton test.
+4. **The force-constant file.** Step B needs a reader for the unprojected block of the cluster.
+   To check first: what the present Hessian reader accepts, and whether `fcm_cluster7_mm2.txt` can
+   go through it.
+5. **Elementary null vectors when $`d`$ is large.** They are found by enumeration, which is cheap for
+   urea. Proposed: enumerate within each symmetry species, and above a size limit print only $`G`$.
+
+### 12.5 What was built for steps A and B, and what was found
+
+Written in `foofiles/crystal.foo`, uncommitted. All new output is printed only with
+`show_tls_null_space= TRUE` in the diffraction data; the refinement is unchanged.
+
+**Differences from the plan above.**
+
+- **The independent elements come from the site symmetry of $`\Sigma`$ itself**, not from
+  `make_TLS_jacobian_columns`. Requiring only that the ADPs have the site symmetry is too weak: every
+  undetermined direction passes that test, including ones the symmetry forbids. The condition used
+  is $`\Sigma = D_g \Sigma D_g^{\rm T}`$ for every site operation $`g`$, with
+  $`D_g = \mathrm{diag}(R, \det(R)R, D^Q)`$, where $`R`$ is the rotation, the second block acts on the
+  libration (an axial vector), and $`D^Q`$ carries each soft mode with the atoms. The paper's
+  Appendix A gives this.
+- **Elementary null vectors are printed only when there are 12 or fewer.** Urea with four soft
+  modes and correlations has 83 or 84, because any four of nine out-of-plane elements can be the
+  fixed ones. A compact basis is printed instead: each fixed element with the changes of the
+  refined ones that leave every ADP as it was (the matrix $`G`$ of eq. 12.2). Decision 5 is settled
+  this way, and the paper no longer mentions elementary vectors.
+- **The check for step A with TLS alone was wrong.** For urea on its mm2 site the eight independent
+  rigid-body elements are all determined ($`d = 0`$); the trace of $`S`$ is already removed by the
+  symmetry. The $`(S_{11},S_{22},S_{33})`$ vector appears only for a body on a general site.
+- **Decision 4 is settled.** `force_constants=` already reads an unprojected block, and
+  `set_crystal_U_high` passes it to the crystal. No new reader is needed.
+- **No calculated $`\Sigma`$ is made when a mode is below 1 cm⁻¹ or imaginary**, which is the case
+  for an isolated-molecule Hessian. The output says so. This replaces the first check of step B.
+
+**Results, urea.**
+
+| job | build | $`n`$ | $`r`$ | $`d`$ | GoF | reference GoF |
+|---|---|---|---|---|---|---|
+| `tests/long/urea_rhf_STO-3G_HAR_TLS` | debug | 8 | 8 | 0 | 7.1801 | 7.1801 |
+| `tests/long/urea_rhf_STO-3G_HAR_TLS_soft_mode_correlations` | debug | 18 | 14 | 4 | 7.0894 | 7.0894 |
+| `2026-12-11_urea_periodic_modes/jobs/b3lyp_tz_blk_co4` | release | 18 | 14 | 4 | 2.0776 | 2.0776 (earlier run) |
+
+In the third job the force constants hold the molecule in its surroundings: 24 real frequencies,
+the lowest six at 54, 75, 94, 102, 179 and 207 cm⁻¹. The calculated amplitudes of the two stiffest
+soft modes (192.4 and 190.5 au) agree with the harmonic values of the projected modes (191.5 and
+190.1 au), as they should for modes that barely mix with the rigid motions. The calculated and
+refined values differ most for $`a_3`$, $`a_4`$ and the coupling of mode 2 with $`\lambda_2`$
+(139.7 calculated, 0.7 refined), which are among the elements the ADPs do not determine alone.
+
+**Not yet checked.** The calculated $`\Sigma`$ against the outside script `sigma0.py` on the same
+block (the script's stored output is for a different Hessian). The eigenvalues of the calculated
+$`\Sigma`$ are not printed.
+
+### 12.6 Step C as built, and its check
+
+Keyword `tls_null_space=` in the diffraction data: `minimum_norm` (default, nothing changes) or
+`fixed_elements`. With `fixed_elements` the TLS parameters are the refined independent elements of
+$`\Sigma`$ in the inertial axes, and $`\Sigma = Q p + s^{\rm fix}`$, where $`s^{\rm fix}`$
+(`.TLS_sigma_fixed`) holds the fixed elements at their calculated values. Its ADPs are added to
+`U_high` as the fixed part of the ADP rows. Routines: `make_TLS_calculated_elements`,
+`make_TLS_trust_order`, `make_TLS_fixed_element_basis`, `TLS_fixed_U`. The Jacobian is first built
+before the force constants are passed to the crystal; at that call the old basis is used, and
+`set_crystal_U_high` stops the job if `fixed_elements` is asked for without usable force constants.
+
+**Order of trust as coded** (a proposal, to be agreed): rigid elements least, then coupling, then
+internal; within each by $`(\bar\omega_p\bar\omega_q)^{1/2}`$. To change it, edit
+`make_TLS_trust_order` only.
+
+**Check, urea `b3lyp_tz_blk_co4`, release build.** Fixed elements chosen: $`a_1`$, $`a_2`$ and
+the couplings of mode 1 with $`\lambda_1`$ and of mode 2 with $`\lambda_2`$.
+
+| run | restraints | GoF | $`p_{\rm eff}`$ | directions held at 0 |
+|---|---|---|---|---|
+| minimum norm | default | 2.0776 | 21.31 | 0 |
+| fixed elements | default | 2.0806 | 20.31 | 2 |
+| minimum norm | off | 2.0760 | 23.00 | not used |
+| fixed elements | off | 2.0760 | 23.00 | not used |
+
+"Off" is `use_positive_tls_sigma= FALSE` with both restraint widths at $`10^6`$. The two unrestrained
+runs agree, as they must: the two parameter sets span the same ADPs. With the default restraints
+the fixed-element run needs two directions of $`\Sigma`$ held at zero, and $`a_3`$ refines to 2.0 au
+against 192 calculated: the in-plane block ($`a_3`$, $`a_4`$ and their couplings) is poorly
+determined by the data even though the ADPs determine it in principle. That is a matter for the
+resolution output (step E) and the restraints (step D), not for the fixed elements.
+
+### 12.7 Output added after step C, and the setting `tls_null_space= calculated`
+
+Built and run on urea (`b3lyp_tz_blk_co4`, K = 4 with correlations), not yet in a ctest job.
+
+- `put_TLS_independent_elements`: every independent element in the principal axes of inertia, with
+  its calculated value, refined value and esd. The axes are printed first.
+- `put_TLS_resolution` (step E): the trace of the resolution matrix equals the effective number of
+  parameters (19.3139 with fixed elements, 20.3133 smallest norm, 22.0000 with the restraints off).
+- `put_TLS_effective_modes`: the modes and frequencies that the refined covariance implies. This is
+  the inverse GF step (Cyvin's equation for mean amplitudes). Lowest frequency first, largest
+  component positive.
+- `tls_null_space= calculated` (`make_TLS_calculated_null_part`): the part of the covariance that no
+  ADP sees is that of the calculated covariance, so no elements are chosen and the order of trust is
+  not used. Closeness is measured with each element scaled by the length of its column of the
+  Jacobian.
+
+| check | result |
+|---|---|
+| restraints off: GoF of `calculated` against the other two settings | 2.0760 in all three; effective parameters 23.0 |
+| restraints off: in-plane elements against smallest norm | the same |
+| default restraints: GoF | 2.0778 (smallest norm 2.0776, fixed elements 2.0806) |
+| directions of the covariance held at zero | 0 (fixed elements: 2) |
+| effective modes /cm^-1 | 58, 61, 63, 96, 117, 141, 296, 374, 1552, and one of amplitude 0.022; none negative |
+
+Not checked: the projection itself against an outside calculation.
+
+Dylan's view (2026-12-25): the covariance is a derived quantity; the force constants are the
+quantities to report and to compare with calculation, as in spectroscopy. Next: print the refined
+force constants beside the calculated ones; then decide whether to refine the force constants
+themselves, with closeness to the calculation measured there.
+
+## 13. Effective force constants: the model restrained to the calculated force constants
+
+Asked for by Dylan on 2026-12-25. His point: the covariance $`\Sigma`$ of the coordinates is a
+derived quantity. It depends on the temperature and on the force constants. In spectroscopy the
+quantities reported, and compared with calculation, are the force constants. He is "more comfortable
+working with the (effective) force constants as quantities that are restrained to the input" force
+constant matrix. The theory is written in the paper (Section "Effective force constants"); this
+section is the plan for the code and the record of what was built.
+
+### 13.1 The equations
+
+The coordinates are $`v = (t, \lambda, Q_1 \ldots Q_K)`$; atom $`A`$ moves by $`B_A v`$. All
+quantities are in atomic units.
+
+```math
+G = \sum_A m_A B_A^T B_A \qquad (13.1)
+```
+
+is the mass matrix of the coordinates (the inverse of Wilson's G matrix). With effective force
+constants $`F`$, the normal modes $`L`$ and squared frequencies $`\Lambda`$ obey
+
+```math
+F L = G L \Lambda , \qquad L^T G L = 1 \qquad (13.2)
+```
+
+and the covariance is
+
+```math
+\Sigma = L \Delta L^T , \qquad \Delta_k = \frac{1}{2\omega_k}\coth\frac{\omega_k}{2kT} \qquad (13.3)
+```
+
+so that $`\Sigma G L = L \Delta`$, which is Cyvin's secular equation for mean-square amplitudes.
+With $`a(x)`$ the amplitude (13.3) as a function of $`x = \omega^2`$, and $`g`$ its inverse,
+
+```math
+F = G^{1/2}\, g\!\left(G^{1/2} \Sigma\, G^{1/2}\right) G^{1/2} \qquad (13.4)
+```
+
+where $`g`$ acts on the eigenvalues. The calculated force constants are $`F^0 = F(\Sigma^0)`$, with
+$`\Sigma^0`$ the calculated covariance of section 12. The deviation of $`F`$ from $`F^0`$ is
+measured in the normal modes $`L_0`$, $`\Lambda_0`$ of $`F^0`$:
+
+```math
+E = \Lambda_0^{-1/2} L_0^T (F - F^0) L_0 \Lambda_0^{-1/2} \qquad (13.5)
+```
+
+$`E`$ has no units. A diagonal element is the relative change of a squared frequency. The function
+minimised is
+
+```math
+\chi^2 + \mathrm{tr}\,(E^2) / s^2 \qquad (13.6)
+```
+
+with $`s`$ the relative uncertainty allowed to the calculated force constants.
+
+The derivative needed is that of a matrix function. With $`A = G^{1/2}\Sigma G^{1/2} = Y a Y^T`$,
+
+```math
+d\,g(A) = Y \left[ (Y^T dA\, Y) \circ K \right] Y^T , \qquad
+K_{jk} = \frac{g(a_j) - g(a_k)}{a_j - a_k} , \quad K_{jj} = g'(a_j) \qquad (13.7)
+```
+
+where $`\circ`$ is the element-by-element product.
+
+### 13.2 Design decisions
+
+- **The refined parameters stay as they are**: the part of $`\Sigma`$ that the ADPs determine. At one
+  temperature $`\Sigma`$ and $`F`$ determine each other, so minimising (13.6) over $`\Sigma`$ is
+  the same refinement as minimising it over $`F`$. The ADPs stay linear in the parameters, and the
+  least-squares code is not changed.
+- **The restraint is not linear**, so its rows are made again in every cycle from (13.7), by the
+  route `set_TLS_restraints` already uses for the positivity restraint.
+- **The undetermined part of $`\Sigma`$** changes no ADP, so it cannot be a least-squares
+  parameter (the parameters are recovered from the ADPs in each cycle). It is kept in
+  `.TLS_sigma_fixed` and in every cycle is set to the value that minimises $`\mathrm{tr}(E^2)`$ for
+  the current determined part. Its effect on the restraint of the refined parameters is removed by
+  projection, so the weights and the covariance are those of the full problem.
+- **Where $`g`$ is not defined.** $`g(a)`$ exists only for $`a > 0`$. Below the amplitude of a
+  4000 cm$`^{-1}`$ oscillator it is continued as a straight line with the slope it has there, so a
+  very small or negative amplitude is still pushed back.
+- **The other restraints** (soft-mode amplitude, cross terms toward zero, positivity) are not
+  applied in this mode: the one restraint replaces them.
+- **Internal coordinates.** The soft-mode coordinates are normal coordinates of the isolated
+  molecule. To give their force constants in valence coordinates needs only Wilson's B matrix, as
+  long as the calculation is at a stationary geometry. Derivatives of B are needed when it is not
+  (Allen and Császár 1993), and for the second-order effects of curved motion. Neither is done here.
+
+### 13.3 Steps, each with its check
+
+| step | what | check |
+|---|---|---|
+| F1 | `make_TLS_force_constants`: (13.4) and (13.7) | $`\Sigma \to F \to \Sigma`$ returns the input; (13.7) against finite differences |
+| F2 | `put_TLS_force_constants`: independent elements of $`F`$ in the axes of inertia, calculated, refined, esd, and a frequency for each diagonal element | $`F^0`$ from $`\Sigma^0`$ has the frequencies of the effective modes of $`\Sigma^0`$ |
+| F3 | keywords `tls_null_space= force_constants` and `force_constant_restraint=` ($`s`$); rows of the restraint in `set_TLS_restraints`; the undetermined part updated each cycle | $`s`$ very large: GoF equals that of the unrestrained fit, 2.0760; $`s`$ very small: $`\Sigma \to \Sigma^0`$ |
+| F4 | urea runs at several $`s`$; results into the paper | GoF, effective parameters, no negative amplitude |
+
+Literature and codes looked at: Cyvin's secular equations (Spectrochim. Acta 1959; book 1968);
+Allen and Császár, J. Chem. Phys. 98, 2983 (1993) and Allen, Császár, Szalay and Mills, Mol. Phys. 89,
+1213 (1996), both in `~/Dropbox/manuscripts`. Allen's program INTDER is not distributed openly; a
+Python port is at github.com/ntBre/intder. Bürgi and Capelli (2000) refine frequencies and
+eigenvectors, which are $`\Lambda`$ and $`L`$ of (13.2): their model is this one, fitted at several
+temperatures.
+
+### 13.4 What was built, and what was found (2026-12-25)
+
+All of 13.3 is coded in `crystal.foo`, uncommitted, and built in the `release` tree. New routines:
+`make_TLS_mass_roots`, `amplitude_force_constant`, `make_TLS_force_constants`,
+`make_TLS_force_deviation`, `TLS_force_derivative_error`, `make_pseudo_inverse_of_AtA`,
+`make_TLS_force_restraint`, `put_TLS_force_constants`. New components: `.TLS_null_basis`,
+`.TLS_null_response`, and `force_constant_restraint` (default 0.5) in the diffraction data. The
+runs are kept in `~/tonto-runs/2026-12-25_urea_force_constants`.
+
+| check | result |
+|---|---|
+| (13.7) against central differences, printed in every run | agrees to 4 x 10^-9 |
+| $`s = 1000`$: GoF against the unrestrained 2.0760 | 2.0762 |
+| $`s = 0.02`$: $`\Sigma \to \Sigma^0`$ | **not shown**: the run stopped unconverged (largest shift 1.5 esd), GoF 2.171 |
+| the two small TLS test jobs, default settings, against their references | GoF 7.1801 and 7.0894, the same |
+| convergence | $`s`$ = 0.1, 0.5, 1000 converged; $`s = 2`$ stopped at a largest shift of 0.016 esd (tolerance 0.01) |
+
+Urea, by $`s`$:
+
+| $`s`$ | GoF | effective parameters | tr(E^2) | six external modes /cm^-1 |
+|---|---|---|---|---|
+| 0.1 | 2.0877 | 19.0 | 1.73 | 60.3, 60.5, 62.8, 95.0, 114.0, 138.9 |
+| 0.5 | 2.0812 | 20.6 | 2.45 | 60.8, 61.3, 62.4, 93.1, 112.6, 137.9 |
+| 2 | 2.0795 | 21.0 | 8.77 | 60.9, 61.3, 62.4, 93.6, 112.5, 129.7 |
+| 1000 | 2.0762 | 21.8 | 5.8 x 10^5 | in-plane bends have negative amplitudes |
+
+Species of the six at $`s = 0.5`$, in the order given: B2 translation, A2 libration about C=O, B1
+translation, A1 translation, B1 libration, B2 libration. Capelli et al. (2000), neutron, three
+temperatures: in-plane 61.2(7), 103(3), 136(5); out-of-plane 63.6(6), 60.1(9), 150(6) (their model
+w1) or 90(11), 54(2), 101(2) (w2). The cluster force constants give 54, 75, 94, 102, 180, 207.
+
+Other findings at $`s = 0.5`$: the in-plane bend amplitudes are 168(66) and 181(71) against the
+calculated 192 and 190 (2(178) with the old restraints); the symmetric wag is 632(58) against 310,
+its mode at 279 cm^-1 against 531 calculated; the libration about C=O is 53.2(17) deg^2 (neutron
+48.9(10), calculated 66.7).
+
+Still open:
+
+- The mode frequencies now have esds, to first order from the covariance of $`\Sigma`$ with the
+  restraint included. At $`s = 0.5`$: 60.8(10), 61.3(10), 62.4(6), 93.1(29), 112.6(25), 138(18), and
+  the symmetric wag 279(13) cm^-1.
+- The run with `tls_null_space= calculated` and default restraints also stops unconverged (largest
+  shift 0.18 esd). Not looked into.
+- $`F^0`$ is made from $`\Sigma^0`$ as it comes; its small part that the site symmetry forbids is
+  not removed.
+- One $`s`$ for all elements. The translations refine softer than calculated (66 and 73 against 104
+  and 105 cm^-1), as expected for a cluster with fixed neighbours.
+- `TLS_force_derivative_error` is called on every output; drop it or move it to a test once a ctest
+  job covers this mode.
+- No ctest job yet; `ctest -L short` not run; nothing committed.
+- User documentation of `tls_null_space=`, `force_constant_restraint=` and `show_tls_null_space=`
+  in `REPORT_ON_MODE_FITTING.md`.
+- Valence coordinates for the soft modes (Wilson's B matrix); several temperatures with one $`F`$.
+
+## 14. Symmetry species of the modes, found automatically
+
+Dylan, 2026-12-25: the species labels of the modes in the paper were assigned by hand. Tonto has
+a point group object with character tables. Use it to label the modes, and to say how the force
+constants fall into blocks, one per species.
+
+### 14.1 The equations
+
+The site group of the body is the set of rotations $`R_g`$ of the space group that, about the
+origin of the body, take every atom to an atom of the same element. Tonto already has their
+action $`D_g`$ on the coordinates $`v = (t, \lambda, Q_1 \ldots Q_K)`$
+(`make_TLS_site_operations`). $`D_g`$ leaves the mass matrix $`G`$, $`\Sigma`$ and $`F`$
+unchanged.
+
+A mode is a column $`y_j`$ of the eigenvectors of $`G^{1/2} \Sigma G^{1/2}`$. Its character
+under operation $`g`$, summed over a set of modes of equal amplitude, is
+
+```math
+\chi(g) = \sum_j y_j^T \, G^{1/2} D_g \, G^{-1/2} \, y_j \qquad (14.1)
+```
+
+With $`\chi^{\Gamma}(g)`$ the characters of species $`\Gamma`$ from the point group object and
+$`h`$ the order of the group, the set holds species $`\Gamma`$
+
+```math
+n_\Gamma = \sum_g \chi(g) \chi^{\Gamma}(g) \Big/ \sum_g \chi^{\Gamma}(g)^2 \qquad (14.2)
+```
+
+times. With $`\chi(g) = \mathrm{tr}\, D_g`$ the same formula gives the number of coordinates of
+each species, which is the size of each block of $`F`$.
+
+### 14.2 From the site operations to Tonto's point group
+
+No translation table from Hermann–Mauguin site symbols. The point group object makes its
+3 x 3 matrices in its own axes (main axis z, the first mirror plane xz, the first two-fold axis
+x). For each of the 32 crystallographic point groups of the right order, look for axes x, y, z
+of the body in which the set of $`R_g`$ is the set of the object's matrices. The candidates for
+the axes are the axes of the operations themselves and the axes of inertia. The first group and
+frame that fit are taken, and each $`R_g`$ is then one element of the object.
+
+Where the group allows more than one frame (which mirror of $`C_{2v}`$ is xz, which axis of
+$`D_2`$ is z) x is the allowed axis of inertia with the largest moment, and z the next. For a planar $`C_{2v}`$ body this puts x normal to the plane, which is Mulliken's
+convention. The frame and the characters of every operation are printed, so the convention can
+be read from the output.
+
+### 14.3 Steps, each with its check
+
+| step | what | check |
+|---|---|---|
+| S1 | `POINTGROUP`: find the frame and the map of operations for given rotations; species of a set of characters | urea gives $`C_{2v}`$, z along C=O |
+| S2 | `CRYSTAL`: the site group of the TLS body; species of the coordinates, of the calculated modes, of the refined modes, of the effective modes | coordinates $`2A_1 + 2A_2 + 3B_1 + 3B_2`$, as in the hand-made table of the paper (elements 3 + 3 + 6 + 6 = 18) |
+| S3 | print them in the force-constant and effective-mode output | the six external modes come out B2, A2, B1, A1, B1, B2, as assigned by hand; GoF unchanged |
+
+Not in this step: labels for the 3N normal modes of the molecule printed by `put_normal_modes`
+(the molecule there has no crystal site), and solving $`F`$ block by block.
+
+### 14.4 What was built, and what was found (2026-12-25)
+
+Built, uncommitted, in `foofiles/pointgroup.foo` and `foofiles/crystal.foo`:
+
+- `POINTGROUP`: `find_frame_for` (the axes and the map of operations) and `species_of` (equation
+  14.2).
+- `CRYSTAL`: `make_TLS_site_group`, `TLS_operation_name`, `make_TLS_coordinate_species`,
+  `make_TLS_mode_species` (equation 14.1) and `put_TLS_site_symmetry`.
+- Output: the site group, its axes, its operations with the characters, and the species of the
+  coordinates, printed with the determinable combinations; a species column in the table of
+  independent elements of $`\Sigma`$, in the table of force constants, in the table of
+  calculated and refined mode frequencies, and a species table with the effective modes.
+
+Checks, on urea with `tls_null_space= force_constants`, $`s = 0.5`$
+(`~/tonto-runs/2026-12-25_urea_force_constants/sym_0.5`):
+
+| check | result |
+|---|---|
+| site group | $`C_{2v}`$; z along inertial axis 2 (C=O), x along axis 3 (normal to the molecule) |
+| coordinates | $`2A_1 + 2A_2 + 3B_1 + 3B_2`$, as expected |
+| six external refined modes | B2, A2, B1, A1, B1, B2, as assigned by hand |
+| any mode without a label | none |
+| fit | GoF^2(N_p=1) 64.9530 before and after |
+
+Not checked: any group other than $`C_{2v}`$, and so no degenerate species.
+
+By species, calculated to refined, in cm^-1:
+
+| species | calculated | refined |
+|---|---|---|
+| A1 | 94.3, 574.6 | 93.1(29), 661(246) |
+| A2 | 54.5, 586.8 | 61.3(10), 584.6(8) |
+| B1 | 75.2, 180.1, 531.4 | 62.4(6), 112.6(25), 279(13) |
+| B2 | 101.8, 207.3, 578.8 | 60.8(10), 138(18), 657(246) |
+
+All three B1 modes (out of plane, symmetric to the plane through C=O) refine well below the
+calculation; the A1 and A2 blocks hardly move.
+
+## 15. What the data determine of the force constants and frequencies
+
+Section 12 gives the fraction that the data determine of each refined parameter ($`\Gamma_{ii}`$) and
+of each combination of parameters ($`\gamma_i`$). With `tls_null_space= force_constants` the reported
+quantities are force constants and frequencies, which are functions of the parameters. This section
+gives the same fraction for any such quantity.
+
+### 15.1 The definition
+
+Let $`\mathbf{s}`$ hold the $`n`$ independent elements of $`\Sigma`$ that the site symmetry allows
+(18 for urea), $`A`$ be the normal matrix of the data for them (positions and scale eliminated; its
+rank is the number of determinable combinations, 14), and $`R`$ the normal matrix of the restraint,
+$`R = D^T D/s^2`$ with $`D = \partial\mathbf{e}/\partial\mathbf{s}`$, $`\mathbf{e}`$ holding the
+elements of $`E`$ (§13). $`R`$ has full rank. The covariance of $`\mathbf{s}`$ after the refinement
+is $`(A+R)^{-1}`$; with the restraint alone it would be $`R^{-1}`$. For a quantity $`q`$ with
+derivative $`\mathbf{c} = \partial q/\partial\mathbf{s}`$,
+
+```math
+\gamma(q) = 1 - \frac{\mathbf{c}^T (A+R)^{-1}\,\mathbf{c}}{\mathbf{c}^T R^{-1}\,\mathbf{c}} . \qquad (15.1)
+```
+
+It is one less the variance of $`q`$ over the variance the calculated force constants alone would
+leave it. It lies between zero and one, does not depend on units, is zero for a quantity made only
+of what no ADP sees, and for the combination $`y_i`$ of eq. (12.4) it is $`\gamma_i`$. Summed over
+any $`n`$ quantities whose derivatives are orthonormal in the metric $`R^{-1}`$ it gives
+$`\mathrm{tr}\,[(A+R)^{-1}A]`$, the effective number of parameters of the motion.
+
+**The covariance of the part no ADP sees.** Tonto's parameters are the 14 determinable
+combinations $`\mathbf{p}`$; the unseen part $`\mathbf{c}_u`$ (4 numbers) is set to the value that
+makes $`\mathrm{tr}\,(E^2)`$ least, $`\mathbf{c}_u = W\mathbf{p} + \mathrm{const}`$. With
+$`D_u`$ the columns of $`D`$ for the unseen part, the full covariance is
+
+```math
+\mathrm{cov}(\mathbf{s}) = B\,C_{pp}\,B^T + s^2\,N\,(D_u^T D_u)^{-1} N^T , \qquad (15.2)
+```
+
+$`B`$ being $`\Sigma`$ per unit parameter with the unseen part following, $`C_{pp}`$ the covariance
+of the parameters and $`N`$ the basis of the unseen part. Until this section the second term was
+left out, so the esds of quantities that contain unseen elements (the out-of-plane B1 and A2 force
+constants and frequencies of urea) were too small.
+
+### 15.2 Steps, each with its check
+
+| step | what | check |
+|---|---|---|
+| S1 | Keep the second term of (15.2) in `.TLS_null_covariance` (`make_TLS_force_restraint`); add it, times GoF², to the covariance of $`\Sigma`$ in `put_TLS_results`. | Fit unchanged (GoF to the printed digit). Esds of in-plane quantities unchanged; those of out-of-plane ones larger. |
+| S2 | `make_TLS_force_prior`: $`R^{-1}`$ in the allowed space. `TLS_data_share`: eq. (15.1), with the covariance divided by GoF². | Every fraction between 0 and 1. |
+| S3 | `put_TLS_force_constants`: a column "Data" for each force constant and each refined frequency; a new table of $`E_{kk}`$, its esd and its fraction for each calculated mode; the sum of the fractions computed from $`\Sigma`$, beside the trace of $`\Gamma`$ over Tonto's motion parameters. | The two sums agree. |
+
+### 15.3 What was built, and what was found (2026-12-25)
+
+Built in the `tls-keep-null-space` test tree (uncommitted): `TLS_null_covariance` in `types.foo`;
+`make_TLS_force_prior` and `TLS_data_share` in `crystal.foo`; the "Data" columns and the table of
+$`E_{kk}`$ in `put_TLS_force_constants`. Urea, $`K = 4`$ with correlations, runs in
+`~/tonto-runs/2026-12-25_urea_force_constants/share_0.1`, `share_0.5`, `share_2.0`.
+
+Checks:
+
+- Fit unchanged: GoF($`N_p = 1`$) 8.0474, 8.0593, 8.0531 for $`s`$ = 0.1, 0.5, 2, as before (pass).
+- The sum of the fractions from $`\Sigma`$ equals the trace of $`\Gamma`$ over Tonto's motion
+  parameters: 9.9798, 11.5821, 12.0000, both ways (pass).
+- Every fraction lies between 0 and 1 (pass).
+- Esds of in-plane frequencies unchanged (60.8(10), 93.1(29), 138(18) at $`s = 0.5`$); those of the
+  out-of-plane ones larger: 61.3(10) → 61.3(89), 62.4(6) → 62.4(29), 112.6(25) → 113(44),
+  279(13) → 279(178), 584.6(8) → 585(306).
+
+Found, at $`s = 0.5`$, for the calculated modes ($`E_{kk}`$, fraction from the data):
+
+| species | calculated /cm⁻¹ | $`E_{kk}`$ | data |
+|---|---|---|---|
+| A2 | 54.5 | 0.27(37) | 0.88 |
+| B1 | 75.2 | 0.04(81) | 0.40 |
+| A1 | 94.3 | 0.11(13) | 0.98 |
+| B2 | 101.8 | −0.63(4) | 1.00 |
+| B1 | 180.1 | −0.55(11) | 0.99 |
+| B2 | 207.3 | −0.49(21) | 0.96 |
+| B1 | 531.4 | −0.74(32) | 0.90 |
+| A1 | 574.6 | 0.32(99) | 0.10 |
+| B2 | 578.8 | 0.28(96) | 0.15 |
+| A2 | 586.8 | −0.01(104) | 0.00 |
+
+- The esds of the out-of-plane frequencies are proportional to $`s`$ (A2 61: 1.9, 8.9, 35; B1 113:
+  10, 44, 176 for $`s`$ = 0.1, 0.5, 2) although the values hardly move. The unseen part takes the
+  value that makes $`\mathrm{tr}\,(E^2)`$ least whatever $`s`$ is, so a value that does not change
+  with $`s`$ is not thereby determined by the data.
+- The softening of the symmetric wag (531 → 279 cm⁻¹) is $`-0.74(32)`$ at $`s = 0.5`$: no longer
+  established. The softening of the calculated modes at 102, 180 and 207 cm⁻¹ is.
+- Tonto's `.xray_data.GoF2` is 4.33 (GoF 2.08), not the $`N_p = 1`$ value printed as 8.06.
+
+Open: the part of an esd that comes from $`s`$ is multiplied by the GoF like the rest; whether it
+should be is undecided. The fraction is not yet printed for the elements of $`\Sigma`$. The paper's
+other numbers from these runs ($`a_2`$, $`a_1`$, the C=O libration) were updated; Table 6 and the
+abstract were not touched.
+
+### 15.4 Frequencies in cm⁻¹, the meaning of $`s`$, and an estimate of it (2026-12-26)
+
+Dylan asked for the uncertainties in frequency units, not as $`E_{kk}`$. The table of the calculated
+modes in `put_TLS_force_constants` now also prints the frequency of each calculated mode in the
+refined force constants, $`\omega_k^0\sqrt{1+E_{kk}}`$, with its esd to first order,
+$`\omega_k^0\,\sigma(E_{kk})/(2\sqrt{1+E_{kk}})`$, and the routine prints $`s`$ multiplied by the GoF.
+Runs: `share_0.1`, `share_0.5`, `share_2.0` rerun, and a new `share_0.25`, in
+`~/tonto-runs/2026-12-25_urea_force_constants`. The fits are unchanged.
+
+**The meaning of $`s`$ (decided with Dylan).** Every esd is multiplied by the GoF. For the restraint
+this is the assumption that the stated $`s`$ is too small by the same factor as the uncertainties of
+the data, and that the GoF estimates that factor. The relative uncertainty of the calculated force
+constants is then $`s\times`$GoF: 0.21, 1.04 and 4.16 for $`s`$ = 0.1, 0.5 and 2. The code is not
+changed; the paper says this.
+
+**An estimate of $`s`$ from the fit.** Treat $`s`$ as an unknown variance of the deviations, and
+choose it to make the data most probable (the "evidence" of MacKay, Neural Computation 4, 415,
+1992; the same as restricted maximum likelihood for a variance component). The condition is
+
+```math
+\mathrm{tr}\,(\mathbf{E}^2) = (s\,\mathrm{GoF})^2\,\sum\gamma , \qquad (15.3)
+```
+
+where $`\sum\gamma`$ is the sum of the data's fractions over the 18 independent elements. An
+element the data determine moves from its calculated value by about $`s`$; one they do not
+determine stays at the calculated value and adds nothing. In the simplest case, one parameter
+with prior variance $`s^2`$ and one observation of variance $`\sigma^2`$, the estimate is
+$`\gamma y`$ with $`\gamma = s^2/(s^2+\sigma^2)`$ and its mean square is $`\gamma s^2`$.
+
+A first version of this section, and of the paper's red note, had $`18-\sum\gamma`$ in place of
+$`\sum\gamma`$. That was an error; corrected 2026-12-26.
+
+| $`s`$ | $`s\times`$GoF used | $`\mathrm{tr}\,(\mathbf{E}^2)`$ | $`\sum\gamma`$ | $`s\times`$GoF from (15.3) |
+|---|---|---|---|---|
+| 0.1 | 0.209 | 1.7280 | 9.980 | 0.416 |
+| 0.25 | 0.521 | 2.0152 | 11.055 | 0.427 |
+| 0.5 | 1.041 | 2.4542 | 11.582 | 0.460 |
+| 2 | 4.159 | 8.7748 | 12.000 | 0.855 |
+
+The consistent value is $`s\times`$GoF of about 0.42, which is $`s`$ of about 0.20; no run has
+been made there. The estimate rests on about eleven terms, so $`s`$ is uncertain by about a fifth
+even if the assumptions hold. They do not hold well: the deviations of the external modes are all
+of one sign (the cluster is too stiff), which is a bias and not a random error. This is one $`s`$
+for all elements. The external modes move by about half their squared frequency and the internal
+ones hardly at all, so two values of $`s`$ are wanted (Dylan agrees); how to choose them is open.
+Equation (15.3) can be applied to each group separately. Not coded, and not justified in the paper.

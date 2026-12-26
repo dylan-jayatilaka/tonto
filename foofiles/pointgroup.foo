@@ -1256,6 +1256,149 @@ contains
 !  Output
 !  ======
 
+   find_frame_for(Rg,axes,frame,map,found)
+   ! Find axes in which the rotations "Rg" are the 3x3 matrices of this
+   ! pointgroup. "frame" has the x, y and z axes of the group in its rows,
+   ! and frame Rg(:,:,g) frame^T = .mx(:,:,map(g)). "found" is FALSE if
+   ! there are no such axes. The axes tried are the rows of "axes", in
+   ! that order, and then the axes of the rotations; where the group
+   ! allows a choice, x is the earliest of them and z the next.
+      self :: IN
+      Rg :: MAT3{REAL}, IN
+      axes :: MAT{REAL}(3,3), IN
+      frame :: MAT{REAL}(3,3), OUT
+      map :: VEC{INT}, OUT
+      found :: BIN, OUT
+
+      cand :: MAT{REAL}@
+      used :: VEC{BIN}@
+      Pm,Mm,Rt,Tf :: MAT{REAL}(3,3)
+      x,y,z :: VEC{REAL}(3)
+      det,tr,big,nrm :: REAL
+      n_g,n_c,g,n,i,iz,ix,sz,sx,col :: INT
+      ok :: BIN
+
+      found = FALSE
+      frame = ZERO
+      map = 0
+      n_g = Rg.dim3
+      if (n_g/=.order) return
+
+      ! The candidate axes: those given, then the axis of each rotation
+      cand.create(3,3+n_g)
+      n_c = 3
+      do i = 1,3
+         cand(:,i) = axes(i,:)
+      end
+      do g = 1,n_g
+         Pm = Rg(:,:,g)
+         det = Pm(1,1)*(Pm(2,2)*Pm(3,3)-Pm(2,3)*Pm(3,2)) &
+             - Pm(1,2)*(Pm(2,1)*Pm(3,3)-Pm(2,3)*Pm(3,1)) &
+             + Pm(1,3)*(Pm(2,1)*Pm(3,2)-Pm(2,2)*Pm(3,1))
+         if (det<ZERO) Pm = -Pm
+         tr = Pm(1,1) + Pm(2,2) + Pm(3,3)
+         if (tr>THREE-TOL(3)) cycle
+         Mm = Pm + transpose(Pm)
+         do i = 1,3
+            Mm(i,i) = Mm(i,i) - (tr-ONE)
+         end
+         col = 1
+         big = ZERO
+         do i = 1,3
+            nrm = norm2(Mm(:,i))
+            if (nrm<=big) cycle
+            big = nrm
+            col = i
+         end
+         n_c = n_c + 1
+         cand(:,n_c) = Mm(:,col)/big
+      end
+
+      ! Try each pair of them as x and z
+      used.create(.order)
+      do ix = 1,n_c
+      do iz = 1,n_c
+      do sz = 1,-1,-2
+      do sx = 1,-1,-2
+
+         if (found) cycle
+         z = sz*cand(:,iz)
+         x = cand(:,ix) - dot_product(cand(:,ix),z)*z
+         nrm = norm2(x)
+         if (nrm<TOL(3)) cycle
+         x = sx*x/nrm
+         y(1) = z(2)*x(3) - z(3)*x(2)
+         y(2) = z(3)*x(1) - z(1)*x(3)
+         y(3) = z(1)*x(2) - z(2)*x(1)
+         Tf(1,:) = x
+         Tf(2,:) = y
+         Tf(3,:) = z
+
+         ! Is every rotation, in these axes, a matrix of the group?
+         used = FALSE
+         ok = TRUE
+         do g = 1,n_g
+            Rt = matmul(Tf,matmul(Rg(:,:,g),transpose(Tf)))
+            map(g) = 0
+            do n = 1,.order
+               if (used(n)) cycle
+               if (maxval(abs(Rt-.mx(:,:,n)))>TOL(3)) cycle
+               map(g) = n
+               used(n) = TRUE
+               exit
+            end
+            if (map(g)/=0) cycle
+            ok = FALSE
+            exit
+         end
+         if (NOT ok) cycle
+         frame = Tf
+         found = TRUE
+
+      end
+      end
+      end
+      end
+      if (NOT found) map = 0
+
+      used.destroy
+      cand.destroy
+
+   end
+
+   species_of(chi) result (res)
+   ! Return the irreducible representations that a representation with
+   ! characters "chi" is made of, e.g. "B1" or "2A1+E". "chi" has one
+   ! character for each element of the group, in the order of .mx. The
+   ! result is "?" if "chi" is not a character of the group.
+      self :: IN
+      chi :: VEC{REAL}, IN
+      res :: STR
+
+      val :: REAL
+      i,n :: INT
+
+      res = " "
+      if (chi.dim/=.order) then
+         res = "?"
+         return
+      end
+      do i = 1,.n_irrep
+         val = dot_product(chi,.irrep(i).chi)/dot_product(.irrep(i).chi,.irrep(i).chi)
+         n = nint(val)
+         if (abs(val-n)>TOL(2) OR n<0) then
+            res = "?"
+            return
+         end
+         if (n==0) cycle
+         if (res/=" ") res = trim(res)//"+"
+         if (n>1) res = trim(res)//trim(n.to_str)
+         res = trim(res)//trim(.irrep(i).label)
+      end
+      if (res==" ") res = "?"
+
+   end
+
    put
    ! Display the pointgroup data to output file "out".
       self :: IN
