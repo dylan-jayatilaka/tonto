@@ -1946,3 +1946,39 @@ tables `tab:sigmaelements` (replaces the old table of fixed elements), `tab:forc
 `tab:forceshare`. Not done in the paper: the five results subsections before these were not
 condensed; the Discussion and Conclusions were added to, not rewritten; the density is B3LYP.
 Not run: `ctest`.
+
+### 15.6 Why the first cycle diverged, and the start now used (2026-12-26)
+
+**Cause, measured.** A TLS refinement starts from the covariance $`\Sigma`$ that fits the ADPs of
+the starting CIF. For urea those are ADPs refined freely against the X-ray data, with hydrogen
+ADPs known to 0.005–0.009 Å². A temporary print of the modes of the mass-weighted starting
+$`\Sigma`$ gave amplitudes, in atomic units, of −32828, −22058, −867, 708, 952, 5274, 5290, 5405,
+6308 and 54009, against 188 to 5316 at convergence. Three are negative, and one of those is 98%
+rigid-body motion. So the amplitudes were not near zero, as guessed in 15.5: the start is not the
+covariance of any set of oscillators. A negative amplitude has no force constant; the straight
+line of `amplitude_force_constant` gives it a frequency of 30 000 to 200 000 cm⁻¹, the restraint
+function at the start is 3×10¹³ ($`\sigma_\mathrm{ext}=0.25`$) or 3×10¹² ($`\sigma_\mathrm{ext}=1`$),
+and the first step is taken where the restraint is far from linear. With $`\sigma_\mathrm{ext}`$
+of 1 or 2 the refinement recovers; with 0.25 or 0.5 the first cycle ends at GoF 241 with three
+eigenvalues of the normal matrix near zero.
+
+**Start now used.** `set_TLS_start_for_force_constants` (called from
+`set_refinement_parameters`): with `tls_null_space= force_constants`, if a mode of the fitted
+$`\Sigma`$ has an amplitude below that of a 4000 cm⁻¹ oscillator, the atoms are given the ADPs of
+the calculated covariance and the stiff modes, and a note is printed. Coded as a test of the
+cause, without a plan agreed first: to keep, change or remove on Dylan's word.
+
+**Check.** Runs `~/tonto-runs/2026-12-26_urea_two_sigmas/start_{0.25,0.5,1.0}`, from the same
+free ADPs, $`\sigma_\mathrm{int}=0.1`$: all converge in five cycles to GoF 2.0844, 2.0835 and
+2.0828, the values of the staged runs of 15.5, and the table of calculated modes for 0.5 agrees
+with the staged run to one unit in the last printed digit.
+
+**Still open.** The rule fires a second time, at the start of cycle 2, with one mode below the
+limit: the first cycle, in which the positions also move by up to 0.04 bohr, steps to a
+$`\Sigma`$ that is again not that of oscillators, and the second cycle starts once more from the
+calculated ADPs. The refinement has no step control for the restraint. `ctest` not run.
+
+**Also on this branch.** `point-group-characters` (character tables from the operation matrices,
+Burnside's method; written by a background agent, not reviewed) is merged in. Its check job
+`~/tonto-runs/2026-12-25_point_group_characters/check` gives the same output with the merged
+build.

@@ -5891,6 +5891,88 @@ contains
 
    end
 
+   set_TLS_start_for_force_constants :: leaky
+   ! For tls_null_space= force_constants: if the covariance Sigma fitted
+   ! to the ADPs of the unique fragment atoms is not that of a set of
+   ! oscillators, give those atoms the ADPs of the calculated covariance
+   ! (make_TLS_calculated_sigma) and U_high. It is not when a mode of the
+   ! mass-weighted Sigma has a mean-square amplitude below that of a 4000
+   ! cm^-1 oscillator, as happens for ADPs refined freely against X-ray
+   ! data. The restraint has no force constant for such a mode
+   ! (amplitude_force_constant), and a refinement started there may
+   ! diverge. See docs/TASK_ON_MODE_FITTING.md section 15.6.
+      self :: INOUT
+
+      Sc,Hv,Gc,Gm,Gh,Gi,Smat,Yv,Kk,Rg :: MAT{REAL}@
+      sv,s0,av,xv,freq :: VEC{REAL}@
+      pr :: MAT{INT}@
+      Um :: MAT{REAL}(3,3)
+      v :: VEC{REAL}(6)
+      kT,w_max,a_min :: REAL
+      n_v,n_sig,n_bad,n_neg,i,u,f :: INT
+
+      if (.xray_data.TLS_null_space/="force_constants") return
+      if (.fragment_force_constants.deallocated) return
+      if (.TLS_basis.deallocated) return
+
+      ! The modes of the Sigma that fits the ADPs
+      n_v = 6 + .n_soft_modes
+      n_sig = .n_TLS_sigma
+      kT = .soft_mode_temperature/KELVIN_PER_HARTREE
+      if (kT<=ZERO) kT = .fragment_force_temperature/KELVIN_PER_HARTREE
+      .TLS_sigma_pairs(pr)
+      .make_TLS_sigma_vector(sv)
+      Smat.create(n_v,n_v)
+      Smat = ZERO
+      do i = 1,n_sig
+         Smat(pr(1,i),pr(2,i)) = sv(i)
+         Smat(pr(2,i),pr(1,i)) = sv(i)
+      end
+      .make_TLS_mass_roots(Gm,Gh,Gi)
+      .make_TLS_force_constants(Smat,Gh,kT,Yv,av,xv,Kk)
+
+      ! How many have an amplitude no oscillator has
+      w_max = 4000.0d0/WAVENUMBER_PER_HARTREE
+      a_min = HALF/w_max
+      if (kT>ZERO) a_min = a_min/tanh(HALF*w_max/kT)
+      n_neg = count(av<a_min)
+
+      ! If any, start from the calculated Sigma
+      if (n_neg>0) then
+         .make_TLS_calculated_sigma(Sc,Hv,Gc,freq,n_bad)
+         DIE_IF(n_bad>0,"tls_null_space= force_constants: the force constants do not hold the molecule in place")
+         s0.create(n_sig)
+         do i = 1,n_sig
+            s0(i) = Sc(pr(1,i),pr(2,i))
+         end
+         Rg.create(6,n_sig)
+         do u = 1,.n_unique_frag_atoms
+            f = .unique_frag_atom(u)
+            Rg = .TLS_response(f)
+            v = matmul(Rg,s0)
+            Um(1,1) = v(1); Um(2,2) = v(2); Um(3,3) = v(3)
+            Um(1,2) = v(4); Um(2,1) = v(4)
+            Um(1,3) = v(5); Um(3,1) = v(5)
+            Um(2,3) = v(6); Um(3,2) = v(6)
+            if (.fragment_U_high.allocated) Um = Um + .fragment_U_high(:,:,f)
+            .fragment_atom(f).set_ADP_tensor(Um)
+         end
+         .TLS_sigma_fixed.destroy
+         stdout.flush
+         stdout.text("The covariance fitted to the starting ADPs is not that of a set of oscillators:")
+         stdout.show("No. of modes with no force constant =",n_neg)
+         stdout.text("The refinement starts from the ADPs of the calculated force constants.")
+         stdout.flush
+         Rg.destroy; s0.destroy
+         freq.destroy; Gc.destroy; Hv.destroy; Sc.destroy
+      end
+
+      Kk.destroy; xv.destroy; av.destroy; Yv.destroy
+      Gi.destroy; Gh.destroy; Gm.destroy
+      Smat.destroy; sv.destroy; pr.destroy
+
+   end
+
    set_refinement_parameters :: leaky
    ! Make the refined parameters p in .xray_data.ls for the unique fragment
    ! atoms' pADPs X. For a TLS model the ADP rows are put on the model,
@@ -5911,6 +5993,9 @@ contains
 
       if (.xray_data.ls.jacobian.deallocated) return
       tls = .xray_data.ADP_model=="tls"
+
+      ! With the force constants restrained, start from oscillators
+      if (tls) .set_TLS_start_for_force_constants
 
       ! X, and its fixed part
       n_X = .xray_data.ls.n_X
